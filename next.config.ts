@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Курсовий проєкт повністю динамічний: усі кабінети читають сесію та БД
+  // на кожен запит, тому кешування компонентів вимкнено.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {

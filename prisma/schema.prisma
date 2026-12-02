@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -9,4 +6,64 @@ generator client {
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String  @id @default(cuid())
+  name         String
+  phone        String
+  email        String  @unique
+  passwordHash String
+  role         String  @default("passenger")
+
+  driver Driver?
+  orders Order[] @relation("PassengerOrders")
+}
+
+model Driver {
+  id       String  @id @default(cuid())
+  userId   String  @unique
+  car      String
+  plate    String  @unique
+  tariffId String
+  isOnline Boolean @default(false)
+  status   String  @default("free")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tariff Tariff  @relation(fields: [tariffId], references: [id])
+  orders Order[]
+
+  @@index([tariffId, isOnline, status])
+}
+
+model Tariff {
+  id          String @id @default(cuid())
+  name        String @unique
+  basePrice   Int
+  pricePerKm  Int
+
+  drivers Driver[]
+  orders  Order[]
+}
+
+model Order {
+  id            String    @id @default(cuid())
+  passengerId   String
+  driverId      String?
+  tariffId      String
+  fromAddr      String
+  toAddr        String
+  distanceKm    Float
+  price         Int
+  paymentMethod String
+  status        String    @default("new")
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+
+  passenger User   @relation("PassengerOrders", fields: [passengerId], references: [id])
+  driver    Driver? @relation(fields: [driverId], references: [id])
+  tariff    Tariff  @relation(fields: [tariffId], references: [id])
+
+  @@index([status, tariffId, createdAt])
+  @@index([driverId, status])
 }

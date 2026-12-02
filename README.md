@@ -1,36 +1,202 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Автоматизована система сервісу таксі
 
-## Getting Started
+Курсовий проєкт — вебзастосунок для замовлення таксі з окремими кабінетами пасажира, водія та адміністратора. Система автоматично розраховує вартість поїздки, призначає вільного водія та веде чергу замовлень.
 
-First, run the development server:
+## Технології
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Next.js 16** (App Router, Server Actions, Turbopack)
+- **TypeScript** (суворий режим, без `any`)
+- **Tailwind CSS 4** + **shadcn/ui** (Base UI)
+- **SQLite** + **Prisma 6**
+- **Auth.js (NextAuth 4)** — вхід за email і паролем
+- **bcryptjs** — хешування паролів
+- **React Hook Form** + **Zod** — форми та валідація
+- **Recharts** — графік на дашборді адміністратора
+- **Sonner** — сповіщення
+- **Vitest** — модульні тести
+
+## Ролі та можливості
+
+### Пасажир
+
+- Самостійна реєстрація та вхід.
+- Створення замовлення: звідки, куди, відстань, тариф, спосіб оплати.
+- Автоматичний розрахунок вартості під час вибору тарифу.
+- Скасування замовлення до початку поїздки.
+- Історія поїздок зі статусами.
+- Редагування профілю (ім'я, телефон).
+
+### Водій
+
+- Перемикання онлайн-статусу.
+- Отримання призначеного замовлення або найстарішого замовлення з черги після виходу онлайн.
+- Проведення поїздки за статусами: призначено → прибув → у дорозі → завершено.
+- Перегляд поточної поїздки та заробітку за завершеними замовленнями.
+- Водія створює лише адміністратор.
+
+### Адміністратор
+
+- Дашборд зі статистикою, графіком замовлень і останніми замовленнями.
+- CRUD водіїв: створення, редагування, видалення.
+- CRUD тарифів: назва, базова ціна, ціна за кілометр.
+- Перегляд усіх замовлень із фільтрами за статусом.
+- Безпечні ручні дії із замовленнями: скасування до початку поїздки та завершення поїздки в статусі «у дорозі».
+- Адміністратор створюється через seed.
+
+## Бізнес-логіка
+
+### Розрахунок вартості
+
+```text
+ціна = Math.round(базоваЦіна + відстаньКм × цінаЗаКм)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Призначення водія
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+У транзакції Prisma система шукає водія, який:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. працює за потрібним тарифом;
+2. перебуває онлайн;
+3. має статус `free`.
 
-## Learn More
+Серед таких водіїв обирається той, у кого найменше завершених замовлень. Якщо вільного водія немає, замовлення отримує статус `new` і потрапляє в чергу.
 
-To learn more about Next.js, take a look at the following resources:
+### Статуси замовлення
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```text
+new → assigned → arrived → in_progress → completed
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Пасажир та адміністратор можуть скасувати замовлення лише до початку поїздки (`new`, `assigned`, `arrived`).
+- Після завершення або скасування водій стає вільним. Якщо він онлайн, йому одразу призначається найстаріше замовлення з черги його тарифу.
+- Вихід водія онлайн також одразу забирає найстаріше замовлення з черги, якщо воно є.
 
-## Deploy on Vercel
+### Доступ
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Усі Server Actions перевіряють сесію та роль користувача.
+- Маршрути кабінетів захищені в `src/proxy.ts` (у Next.js 16 це заміна `middleware.ts`).
+- Паролі зберігаються у вигляді bcrypt-хешу.
+- Дані форм перевіряються на клієнті та повторно на сервері через Zod.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Структура проєкту
+
+```text
+prisma/
+  schema.prisma          # моделі User, Driver, Tariff, Order
+  migrations/            # міграції SQLite
+  seed.ts                # початкові користувачі, тарифи, водії
+src/
+  app/
+    (auth)/              # вхід і реєстрація
+    admin/               # дашборд, водії, тарифи, замовлення
+    driver/              # поточна поїздка, заробіток
+    passenger/           # замовлення, історія, профіль
+    api/auth/            # маршрут Auth.js
+    error.tsx            # обробка помилок
+    global-error.tsx     # глобальна помилка
+    not-found.tsx        # сторінка 404
+    loading.tsx          # стани завантаження
+    page.tsx             # публічна головна сторінка
+  components/
+    cabinet-shell.tsx    # спільна оболонка кабінетів
+    status-badge.tsx     # бейдж статусу замовлення
+    empty-state.tsx      # порожні стани
+    ui/                  # компоненти shadcn/ui
+  lib/
+    db.ts                # Prisma-клієнт
+    auth.ts              # сесія та перевірка ролей
+    pricing.ts           # розрахунок вартості
+    assign-driver.ts     # призначення водія та черга
+    orders.ts            # статуси й переходи
+    validations.ts       # Zod-схеми
+  types/next-auth.d.ts   # типи сесії
+  proxy.ts               # захист маршрутів за ролями
+```
+
+## Запуск проєкту
+
+Потрібен **Node.js 20.9+**.
+
+1. Встановіть залежності:
+
+   ```bash
+   npm install
+   ```
+
+2. Створіть файл `.env` у корені проєкту:
+
+   ```env
+   DATABASE_URL="file:./dev.db"
+   NEXTAUTH_URL="http://localhost:3000"
+   NEXTAUTH_SECRET="замініть-на-випадковий-секрет"
+   ```
+
+   Секрет можна згенерувати командою `openssl rand -base64 32`.
+
+3. Згенеруйте Prisma-клієнт і застосуйте міграції:
+
+   ```bash
+   npx prisma generate
+   npx prisma migrate deploy
+   ```
+
+   Для розробки замість `migrate deploy` можна використати `npx prisma migrate dev`.
+
+4. Заповніть базу початковими даними:
+
+   ```bash
+   npx prisma db seed
+   ```
+
+   Seed очищає замовлення, водіїв, користувачів і тарифи, після чого створює тестові дані заново.
+
+5. Запустіть сервер розробки:
+
+   ```bash
+   npm run dev
+   ```
+
+   Застосунок буде доступний за адресою [http://localhost:3000](http://localhost:3000).
+
+## Скрипти
+
+| Команда | Призначення |
+| --- | --- |
+| `npm run dev` | Сервер розробки |
+| `npm run build` | Продакшн-збірка |
+| `npm run start` | Запуск продакшн-збірки |
+| `npm run lint` | Перевірка ESLint |
+| `npm test` | Одноразовий запуск тестів Vitest |
+| `npm run test:watch` | Тести в режимі спостереження |
+
+## Тестові акаунти
+
+| Роль | Email | Пароль |
+| --- | --- | --- |
+| Адміністратор | `admin@taxi.ua` | `admin123` |
+| Водій | `andrii@taxi.ua` | `driver123` |
+| Пасажир | `olena@taxi.ua` | `passenger123` |
+
+Інші водії з seed: `serhii@taxi.ua`, `maria@taxi.ua`, `dmytro@taxi.ua` (пароль `driver123`).
+
+## Тести
+
+```bash
+npm test
+```
+
+Покрито:
+
+- `calcPrice` — розрахунок вартості, округлення, нульова відстань, великі значення;
+- `findAvailableDriverId` — вибір вільного онлайн-водія потрібного тарифу з найменшою кількістю завершених замовлень;
+- `assignNextQueuedOrder` — взяття найстарішого замовлення з черги та переведення водія в статус `busy`;
+- `releaseDriverAndAssignNext` — звільнення водія після поїздки та автоматичне призначення наступного замовлення.
+
+Тести не потребують реальної бази даних: транзакційний клієнт Prisma замінюється моками.
+
+## Примітки
+
+- Prisma-клієнт генерується в `src/generated/prisma` і не зберігається в Git. Після клонування обов'язково виконайте `npx prisma generate`.
+- Шлях до SQLite (`file:./dev.db`) у застосунку розв'язується відносно каталогу `prisma/`, тому база лежить у `prisma/dev.db`.
+- Проєкт повністю динамічний: сторінки читають сесію та базу на кожен запит. Оновлення даних після дій виконується через `revalidatePath`, а для ручного оновлення є кнопка «Оновити».
+- Застосунок не використовує карт, GPS, реальних платежів, WebSocket чи окремого REST API.
