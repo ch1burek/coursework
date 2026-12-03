@@ -31,7 +31,7 @@ import { calcPrice, formatPrice } from "@/lib/pricing";
 export const metadata: Metadata = {
   title: "Таксі Сервіс — замовлення таксі онлайн",
   description:
-    "Автоматизована система сервісу таксі: замовляйте поїздки, обирайте тариф і відстежуйте статус виконання в особистому кабінеті.",
+    "Автоматизована система сервісу таксі у Вінниці: замовляйте поїздки, обирайте тариф і відстежуйте статус виконання в особистому кабінеті.",
 };
 
 const cabinetPaths: Record<string, string> = {
@@ -51,7 +51,7 @@ const features = [
     icon: Wallet,
     title: "Прозора вартість",
     description:
-      "Ціна розраховується до підтвердження замовлення: базова ціна плюс відстань, помножена на ціну кілометра.",
+      "Система визначає відстань за адресами у Вінниці, а ціна розраховується до підтвердження замовлення: базова ціна плюс відстань, помножена на ціну кілометра.",
   },
   {
     icon: Clock3,
@@ -72,7 +72,7 @@ const steps = [
     icon: Route,
     title: "Опишіть поїздку",
     description:
-      "Вкажіть маршрут, відстань, тариф і спосіб оплати. Вартість з'явиться одразу.",
+      "Вкажіть адреси у Вінниці, оберіть тариф і спосіб оплати. Відстань і вартість з'являться автоматично.",
   },
   {
     icon: CarFront,
@@ -173,18 +173,24 @@ export default async function HomePage() {
         <section className="border-b bg-muted/30">
           <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-2 lg:gap-16">
             <div className="flex min-w-0 flex-col items-start">
-              <Badge variant="outline" className="bg-background">
-                Автоматизована система сервісу таксі
-              </Badge>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline" className="bg-background">
+                  Автоматизована система сервісу таксі
+                </Badge>
+                <Badge variant="outline" className="bg-background">
+                  <MapPin className="size-3.5" />
+                  Працюємо у Вінниці
+                </Badge>
+              </div>
 
               <h1 className="mt-5 max-w-xl font-heading text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-5xl">
                 Замовляйте таксі онлайн — без дзвінків і очікування
               </h1>
 
               <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Вкажіть маршрут і відстань, оберіть тариф — система автоматично
-                розрахує вартість і призначить вільного водія. Статус поїздки
-                завжди видно в особистому кабінеті.
+                Сервіс працює у Вінниці. Вкажіть адреси — система сама визначить
+                відстань по дорогах, розрахує вартість і призначить вільного
+                водія. Статус поїздки завжди видно в особистому кабінеті.
               </p>
 
               <div className="mt-7 flex flex-col gap-2 sm:flex-row">
@@ -244,7 +250,7 @@ export default async function HomePage() {
                     <div className="flex flex-col">
                       <span className="text-xs text-muted-foreground">Звідки</span>
                       <span className="text-sm font-medium">
-                        вул. Хрещатик, 1
+                        вул. Соборна, 59
                       </span>
                     </div>
                   </div>
@@ -254,7 +260,7 @@ export default async function HomePage() {
                     <div className="flex flex-col">
                       <span className="text-xs text-muted-foreground">Куди</span>
                       <span className="text-sm font-medium">
-                        вул. Шевченка, 10
+                        вул. Келецька, 82
                       </span>
                     </div>
                   </div>
@@ -478,7 +484,7 @@ export default async function HomePage() {
               Реєстрація
             </Link>
           </nav>
-          <p>© {new Date().getFullYear()} Таксі Сервіс</p>
+          <p>© {new Date().getFullYear()} Таксі Сервіс · Вінниця</p>
         </div>
       </footer>
     </div>

@@ -8,12 +8,13 @@ import {
 } from "@/lib/assign-driver";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { calcDistance, MAX_TRIP_KM } from "@/lib/distance";
 import {
   ACTIVE_ORDER_STATUSES,
   isCancellableOrderStatus,
 } from "@/lib/orders";
 import { calcPrice } from "@/lib/pricing";
-import { orderSchema, profileSchema } from "@/lib/validations";
+import { distanceSchema, orderSchema, profileSchema } from "@/lib/validations";
 
 export type ActionResult =
   | { ok: true; message: string }
@@ -23,12 +24,52 @@ export type CreateOrderResult =
   | { ok: true; message: string; assigned: boolean }
   | { ok: false; message: string };
 
+export type DistanceResult = { km: number } | { error: string };
+
+async function resolveDistance(
+  from: string,
+  to: string
+): Promise<DistanceResult> {
+  const km = await calcDistance(from, to);
+
+  if (km === null) {
+    return { error: "Не вдалося знайти одну з адрес у Вінниці" };
+  }
+
+  if (km > MAX_TRIP_KM) {
+    return { error: "Занадто далека поїздка, максимум 50 км" };
+  }
+
+  return { km };
+}
+
 function revalidateOrderPages() {
   revalidatePath("/passenger");
   revalidatePath("/passenger/orders");
   revalidatePath("/driver");
   revalidatePath("/admin");
   revalidatePath("/admin/orders");
+}
+
+export async function getDistance(
+  from: unknown,
+  to: unknown
+): Promise<DistanceResult> {
+  const user = await getCurrentUser();
+
+  if (!user || user.role !== "passenger") {
+    return { error: "Доступ заборонено" };
+  }
+
+  const parsed = distanceSchema.safeParse({ from, to });
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Перевірте введені адреси",
+    };
+  }
+
+  return resolveDistance(parsed.data.from, parsed.data.to);
 }
 
 export async function createOrder(input: unknown): Promise<CreateOrderResult> {
@@ -55,11 +96,17 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     return { ok: false, message: "Обраний тариф не знайдено" };
   }
 
-  const price = calcPrice(
-    tariff.basePrice,
-    tariff.pricePerKm,
-    parsed.data.distanceKm
+  // Не довіряємо відстані з клієнта: перераховуємо її за адресами на сервері.
+  const distance = await resolveDistance(
+    parsed.data.fromAddr,
+    parsed.data.toAddr
   );
+
+  if ("error" in distance) {
+    return { ok: false, message: distance.error };
+  }
+
+  const price = calcPrice(tariff.basePrice, tariff.pricePerKm, distance.km);
 
   const result = await db.$transaction(async (tx) => {
     const activeOrder = await tx.order.findFirst({
@@ -83,7 +130,7 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         tariffId: tariff.id,
         fromAddr: parsed.data.fromAddr,
         toAddr: parsed.data.toAddr,
-        distanceKm: parsed.data.distanceKm,
+        distanceKm: distance.km,
         price,
         paymentMethod: parsed.data.paymentMethod,
         status: driverId ? "assigned" : "new",

@@ -120,7 +120,8 @@ export default async function PassengerPage() {
       <div>
         <h1 className="font-heading text-2xl font-semibold">Замовлення таксі</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Вкажіть маршрут, тариф і спосіб оплати — вартість розрахується автоматично.
+          Вкажіть адреси у Вінниці, оберіть тариф і спосіб оплати — відстань і
+          вартість розрахуються автоматично.
         </p>
       </div>
 

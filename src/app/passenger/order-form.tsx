@@ -2,10 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
-import { createOrder } from "@/app/passenger/actions";
+import { createOrder, getDistance } from "@/app/passenger/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,30 +34,35 @@ const paymentOptions = [
 
 export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
   const router = useRouter();
+  const [isCalculating, setIsCalculating] = useState(false);
 
   const form = useForm<OrderInput>({
     resolver: zodResolver(orderSchema),
     defaultValues: {
       fromAddr: "",
       toAddr: "",
-      distanceKm: 5,
+      distanceKm: undefined,
       tariffId: tariffs[0]?.id ?? "",
       paymentMethod: "cash",
     },
   });
 
   const tariffId = useWatch({ control: form.control, name: "tariffId" });
-  const distanceKm = useWatch({ control: form.control, name: "distanceKm" });
+  const distanceValue = useWatch({
+    control: form.control,
+    name: "distanceKm",
+  });
+
+  const distanceKm =
+    typeof distanceValue === "number" && Number.isFinite(distanceValue)
+      ? distanceValue
+      : 0;
+  const hasDistance = distanceKm > 0;
 
   const selectedTariff = tariffs.find((tariff) => tariff.id === tariffId);
-  const safeDistance = Number.isFinite(distanceKm) ? distanceKm : 0;
   const price =
-    selectedTariff && safeDistance > 0
-      ? calcPrice(
-          selectedTariff.basePrice,
-          selectedTariff.pricePerKm,
-          safeDistance
-        )
+    selectedTariff && hasDistance
+      ? calcPrice(selectedTariff.basePrice, selectedTariff.pricePerKm, distanceKm)
       : 0;
 
   const tariffItems = tariffs.map((tariff) => ({
@@ -64,7 +70,56 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
     label: `${tariff.name} — ${formatPrice(tariff.basePrice)} + ${formatPrice(tariff.pricePerKm)}/км`,
   }));
 
+  function resetDistance() {
+    form.setValue("distanceKm", undefined, { shouldValidate: true });
+  }
+
+  async function handleCalculateDistance() {
+    const isValid = await form.trigger(["fromAddr", "toAddr"]);
+
+    if (!isValid) {
+      toast.error("Вкажіть обидві адреси у Вінниці");
+      return;
+    }
+
+    const from = form.getValues("fromAddr").trim();
+    const to = form.getValues("toAddr").trim();
+
+    setIsCalculating(true);
+
+    try {
+      const result = await getDistance(from, to);
+
+      // Адреси могли змінитися, поки тривав запит — не показуємо застарілий результат.
+      if (
+        form.getValues("fromAddr").trim() !== from ||
+        form.getValues("toAddr").trim() !== to
+      ) {
+        return;
+      }
+
+      if ("error" in result) {
+        resetDistance();
+        toast.error(result.error);
+        return;
+      }
+
+      form.setValue("distanceKm", result.km, { shouldValidate: true });
+      toast.success(`Відстань розраховано: ${result.km} км`);
+    } catch {
+      resetDistance();
+      toast.error("Не вдалося розрахувати відстань. Спробуйте ще раз");
+    } finally {
+      setIsCalculating(false);
+    }
+  }
+
   async function onSubmit(values: OrderInput) {
+    if (!hasDistance) {
+      toast.error("Спочатку розрахуйте відстань");
+      return;
+    }
+
     const result = await createOrder(values);
 
     if (!result.ok) {
@@ -88,8 +143,8 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
           <Label htmlFor="fromAddr">Звідки</Label>
           <Input
             id="fromAddr"
-            placeholder="вул. Хрещатик, 1"
-            {...form.register("fromAddr")}
+            placeholder="вул. Соборна, 59"
+            {...form.register("fromAddr", { onChange: resetDistance })}
           />
           {form.formState.errors.fromAddr && (
             <p className="text-sm text-destructive">
@@ -102,8 +157,8 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
           <Label htmlFor="toAddr">Куди</Label>
           <Input
             id="toAddr"
-            placeholder="вул. Шевченка, 10"
-            {...form.register("toAddr")}
+            placeholder="вул. Келецька, 82"
+            {...form.register("toAddr", { onChange: resetDistance })}
           />
           {form.formState.errors.toAddr && (
             <p className="text-sm text-destructive">
@@ -113,6 +168,21 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
         </div>
       </div>
 
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted-foreground">
+          Вкажіть вулицю і номер будинку у Вінниці, наприклад: вул. Соборна, 59
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full sm:w-auto"
+          onClick={handleCalculateDistance}
+          disabled={isCalculating || form.formState.isSubmitting}
+        >
+          {isCalculating ? "Рахуємо..." : "Розрахувати відстань"}
+        </Button>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="distanceKm">Відстань, км</Label>
@@ -120,8 +190,13 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
             id="distanceKm"
             type="number"
             inputMode="decimal"
-            min="0.1"
             step="0.1"
+            readOnly
+            disabled
+            tabIndex={-1}
+            aria-readonly="true"
+            className="cursor-default bg-muted/50 disabled:opacity-100"
+            placeholder="Розрахуйте відстань"
             {...form.register("distanceKm", { valueAsNumber: true })}
           />
           {form.formState.errors.distanceKm && (
@@ -205,12 +280,12 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
             Орієнтовна вартість
           </span>
           <span className="font-heading text-2xl font-semibold">
-            {formatPrice(price)}
+            {hasDistance ? formatPrice(price) : "—"}
           </span>
         </div>
         {selectedTariff && (
           <p className="mt-1 text-xs text-muted-foreground">
-            {formatPrice(selectedTariff.basePrice)} + {safeDistance || 0} км ×{" "}
+            {formatPrice(selectedTariff.basePrice)} + {distanceKm || 0} км ×{" "}
             {formatPrice(selectedTariff.pricePerKm)}/км
           </p>
         )}
@@ -220,7 +295,9 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
         type="submit"
         size="lg"
         className="w-full sm:w-auto"
-        disabled={form.formState.isSubmitting}
+        disabled={
+          !hasDistance || isCalculating || form.formState.isSubmitting
+        }
       >
         {form.formState.isSubmitting ? "Створюємо…" : "Замовити таксі"}
       </Button>

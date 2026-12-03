@@ -23,13 +23,16 @@ export const profileSchema = z.object({
   phone: z.string().trim().min(7, "Вкажіть номер телефону"),
 });
 
+export const distanceSchema = z.object({
+  from: z.string().trim().min(3, "Вкажіть адресу відправлення"),
+  to: z.string().trim().min(3, "Вкажіть адресу призначення"),
+});
+
 export const orderSchema = z.object({
-  fromAddr: z.string().trim().min(2, "Вкажіть адресу відправлення"),
-  toAddr: z.string().trim().min(2, "Вкажіть адресу призначення"),
-  distanceKm: z
-    .number({ error: "Вкажіть коректну відстань" })
-    .min(0.1, "Відстань має бути більшою за 0")
-    .max(1000, "Відстань занадто велика"),
+  fromAddr: z.string().trim().min(3, "Вкажіть адресу відправлення"),
+  toAddr: z.string().trim().min(3, "Вкажіть адресу призначення"),
+  // Відстань завжди перераховується на сервері, клієнтське значення не є довіреним.
+  distanceKm: z.number().optional(),
   tariffId: z.string().min(1, "Оберіть тариф"),
   paymentMethod: z.enum(["cash", "card"], {
     message: "Оберіть спосіб оплати",
@@ -73,6 +76,7 @@ export const tariffSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type ProfileInput = z.infer<typeof profileSchema>;
+export type DistanceInput = z.infer<typeof distanceSchema>;
 export type OrderInput = z.infer<typeof orderSchema>;
 export type DriverInput = z.infer<typeof driverSchema>;
 export type DriverUpdateInput = z.infer<typeof driverUpdateSchema>;
