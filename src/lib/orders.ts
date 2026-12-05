@@ -1,3 +1,11 @@
+import type {
+  DriverStatus,
+  OrderStatus,
+  PaymentMethod,
+} from "@/generated/prisma/enums";
+
+export type { DriverStatus, OrderStatus, PaymentMethod };
+
 export const ORDER_STATUSES = [
   "new",
   "assigned",
@@ -5,9 +13,7 @@ export const ORDER_STATUSES = [
   "in_progress",
   "completed",
   "cancelled",
-] as const;
-
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
+] as const satisfies readonly OrderStatus[];
 
 export const ACTIVE_ORDER_STATUSES: readonly OrderStatus[] = [
   "new",
@@ -31,24 +37,24 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   cancelled: "Скасовано",
 };
 
-export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: "Готівка",
   card: "Картка",
 };
 
-export const DRIVER_NEXT_STATUS: Record<string, OrderStatus | undefined> = {
+export const DRIVER_NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
   assigned: "arrived",
   arrived: "in_progress",
   in_progress: "completed",
 };
 
-export const DRIVER_STATUS_LABELS: Record<string, string> = {
+export const DRIVER_STATUS_LABELS: Partial<Record<OrderStatus, string>> = {
   assigned: "Прибути на місце",
   arrived: "Почати поїздку",
   in_progress: "Завершити поїздку",
 };
 
-export const DRIVER_STATE_LABELS: Record<string, string> = {
+export const DRIVER_STATE_LABELS: Record<DriverStatus, string> = {
   free: "Вільний",
   busy: "На замовленні",
 };

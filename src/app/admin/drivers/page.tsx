@@ -1,5 +1,6 @@
 import { UserRound } from "lucide-react";
 
+import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
 import { RefreshButton } from "@/components/refresh-button";
 import { Badge } from "@/components/ui/badge";
@@ -25,14 +26,31 @@ import { DRIVER_STATE_LABELS } from "@/lib/orders";
 import { DeleteDriverButton } from "./delete-driver-button";
 import { DriverFormDialog } from "./driver-form-dialog";
 
-export default async function AdminDriversPage() {
+export default async function AdminDriversPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ city?: string }>;
+}) {
   await requirePageRole("admin");
+
+  const params = await searchParams;
+  const cities = await db.city.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, slug: true, name: true },
+  });
+
+  const selectedCity =
+    typeof params.city === "string"
+      ? cities.find((city) => city.slug === params.city)
+      : undefined;
 
   const [drivers, tariffs] = await Promise.all([
     db.driver.findMany({
+      where: selectedCity ? { cityId: selectedCity.id } : undefined,
       orderBy: { user: { name: "asc" } },
       include: {
         user: { select: { name: true, email: true, phone: true } },
+        city: { select: { id: true, name: true } },
         tariff: { select: { id: true, name: true } },
         _count: {
           select: { orders: { where: { status: "completed" } } },
@@ -40,8 +58,8 @@ export default async function AdminDriversPage() {
       },
     }),
     db.tariff.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      orderBy: [{ city: { name: "asc" } }, { name: "asc" }],
+      select: { id: true, name: true, cityId: true },
     }),
   ]);
 
@@ -56,9 +74,19 @@ export default async function AdminDriversPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RefreshButton />
-          <DriverFormDialog tariffs={tariffs} />
+          <DriverFormDialog
+            cities={cities}
+            tariffs={tariffs}
+            defaultCityId={selectedCity?.id}
+          />
         </div>
       </div>
+
+      <CityFilter
+        cities={cities}
+        selectedSlug={selectedCity?.slug}
+        basePath="/admin/drivers"
+      />
 
       <Card>
         <CardHeader>
@@ -72,8 +100,16 @@ export default async function AdminDriversPage() {
             <EmptyState
               compact
               icon={UserRound}
-              title="Водіїв ще немає"
-              description="Додайте першого водія, щоб він міг отримувати замовлення."
+              title={
+                selectedCity
+                  ? `У місті ${selectedCity.name} водіїв немає`
+                  : "Водіїв ще немає"
+              }
+              description={
+                selectedCity
+                  ? "Додайте водія для цього міста, щоб він міг отримувати замовлення."
+                  : "Додайте першого водія, щоб він міг отримувати замовлення."
+              }
               className="px-4"
             />
           ) : (
@@ -84,6 +120,7 @@ export default async function AdminDriversPage() {
                     <TableHead className="pl-4">Водій</TableHead>
                     <TableHead>Телефон</TableHead>
                     <TableHead>Автомобіль</TableHead>
+                    <TableHead>Місто</TableHead>
                     <TableHead>Тариф</TableHead>
                     <TableHead>Стан</TableHead>
                     <TableHead className="text-right">Поїздок</TableHead>
@@ -107,6 +144,9 @@ export default async function AdminDriversPage() {
                         <p className="text-xs text-muted-foreground">
                           {driver.plate}
                         </p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {driver.city.name}
                       </TableCell>
                       <TableCell>{driver.tariff.name}</TableCell>
                       <TableCell>
@@ -132,9 +172,11 @@ export default async function AdminDriversPage() {
                       <TableCell className="pr-4">
                         <div className="flex justify-end gap-2">
                           <DriverFormDialog
+                            cities={cities}
                             tariffs={tariffs}
                             driver={{
                               id: driver.id,
+                              cityId: driver.city.id,
                               name: driver.user.name,
                               phone: driver.user.phone,
                               email: driver.user.email,

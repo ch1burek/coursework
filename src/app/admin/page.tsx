@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react";
 import Link from "next/link";
 
+import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
 import { RefreshButton } from "@/components/refresh-button";
 import { StatusBadge } from "@/components/status-badge";
@@ -24,8 +25,24 @@ const dayLabelFormatter = new Intl.DateTimeFormat("uk-UA", {
   month: "2-digit",
 });
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ city?: string }>;
+}) {
   await requirePageRole("admin");
+
+  const params = await searchParams;
+  const cities = await db.city.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, slug: true, name: true },
+  });
+
+  const selectedCity =
+    typeof params.city === "string"
+      ? cities.find((city) => city.slug === params.city)
+      : undefined;
+  const orderCityWhere = selectedCity ? { cityId: selectedCity.id } : {};
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -49,27 +66,43 @@ export default async function AdminPage() {
     recentOrders,
     weekOrders,
   ] = await Promise.all([
-    db.order.count(),
-    db.order.count({ where: { status: { in: [...ACTIVE_ORDER_STATUSES] } } }),
-    db.order.count({ where: { status: "new" } }),
+    db.order.count({ where: orderCityWhere }),
+    db.order.count({
+      where: { status: { in: [...ACTIVE_ORDER_STATUSES] }, ...orderCityWhere },
+    }),
+    db.order.count({ where: { status: "new", ...orderCityWhere } }),
     db.order.aggregate({
-      where: { status: "completed" },
+      where: { status: "completed", ...orderCityWhere },
       _sum: { price: true },
       _count: { _all: true },
     }),
-    db.driver.count(),
-    db.driver.count({ where: { isOnline: true } }),
-    db.user.count({ where: { role: "passenger" } }),
+    db.driver.count({
+      where: selectedCity ? { cityId: selectedCity.id } : undefined,
+    }),
+    db.driver.count({
+      where: {
+        isOnline: true,
+        ...(selectedCity ? { cityId: selectedCity.id } : {}),
+      },
+    }),
+    db.user.count({
+      where: {
+        role: "passenger",
+        ...(selectedCity ? { cityId: selectedCity.id } : {}),
+      },
+    }),
     db.order.findMany({
+      where: orderCityWhere,
       orderBy: { createdAt: "desc" },
       take: 6,
       include: {
         passenger: { select: { name: true } },
+        city: { select: { name: true } },
         tariff: { select: { name: true } },
       },
     }),
     db.order.findMany({
-      where: { createdAt: { gte: weekStart } },
+      where: { createdAt: { gte: weekStart }, ...orderCityWhere },
       select: { createdAt: true },
     }),
   ]);
@@ -117,11 +150,19 @@ export default async function AdminPage() {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Дашборд</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ключові показники сервісу та замовлення за останні 7 днів.
+            Ключові показники сервісу
+            {selectedCity ? ` у ${selectedCity.name}` : ""} та замовлення за
+            останні 7 днів.
           </p>
         </div>
         <RefreshButton />
       </div>
+
+      <CityFilter
+        cities={cities}
+        selectedSlug={selectedCity?.slug}
+        basePath="/admin"
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (
@@ -144,7 +185,8 @@ export default async function AdminPage() {
           <CardHeader>
             <CardTitle className="text-base">Замовлення за 7 днів</CardTitle>
             <CardDescription>
-              Кількість створених замовлень за кожен день.
+              Кількість створених замовлень за кожен день
+              {selectedCity ? ` у ${selectedCity.name}` : ""}.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -155,7 +197,10 @@ export default async function AdminPage() {
         <Card className="xl:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Останні замовлення</CardTitle>
-            <CardDescription>Шість найновіших замовлень.</CardDescription>
+            <CardDescription>
+              Шість найновіших замовлень
+              {selectedCity ? ` у ${selectedCity.name}` : ""}.
+            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {recentOrders.length === 0 ? (
@@ -179,6 +224,7 @@ export default async function AdminPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{order.passenger.name}</span>
+                    <span>{order.city.name}</span>
                     <span>{order.tariff.name}</span>
                     <span>{formatDateTime(order.createdAt)}</span>
                     <span>

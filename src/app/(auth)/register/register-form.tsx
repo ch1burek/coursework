@@ -4,20 +4,36 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession, signIn } from "next-auth/react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { registerPassenger } from "@/app/(auth)/register/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { registerSchema, type RegisterInput } from "@/lib/validations";
 
-export function RegisterForm() {
+export type CityOption = { id: number; name: string };
+
+export function RegisterForm({
+  cities,
+  defaultCityId,
+}: {
+  cities: CityOption[];
+  defaultCityId?: number;
+}) {
   const router = useRouter();
   const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
+      cityId: defaultCityId ?? cities[0]?.id ?? 0,
       name: "",
       phone: "",
       email: "",
@@ -25,6 +41,11 @@ export function RegisterForm() {
       confirmPassword: "",
     },
   });
+
+  const cityItems = cities.map((city) => ({
+    value: String(city.id),
+    label: city.name,
+  }));
 
   async function onSubmit(values: RegisterInput) {
     const result = await registerPassenger(values);
@@ -58,6 +79,38 @@ export function RegisterForm() {
       className="flex flex-col gap-4"
       noValidate
     >
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="city">Місто</Label>
+        <Controller
+          control={form.control}
+          name="cityId"
+          render={({ field }) => (
+            <Select
+              id="city"
+              items={cityItems}
+              value={field.value > 0 ? String(field.value) : null}
+              onValueChange={(value) => field.onChange(Number(value))}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Оберіть місто" />
+              </SelectTrigger>
+              <SelectContent>
+                {cities.map((city) => (
+                  <SelectItem key={city.id} value={String(city.id)}>
+                    {city.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+        {form.formState.errors.cityId && (
+          <p className="text-sm text-destructive">
+            {form.formState.errors.cityId.message}
+          </p>
+        )}
+      </div>
+
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">Ім&apos;я</Label>
         <Input id="name" autoComplete="name" {...form.register("name")} />

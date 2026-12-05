@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import { createDriver, updateDriver } from "@/app/admin/actions";
@@ -25,15 +25,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { CityOption } from "@/lib/cities";
 import {
   driverUpdateSchema,
   type DriverUpdateInput,
 } from "@/lib/validations";
 
-export type TariffOption = { id: string; name: string };
+export type TariffOption = { id: string; name: string; cityId: number };
 
 export type DriverFormData = {
   id: string;
+  cityId: number;
   name: string;
   phone: string;
   email: string;
@@ -43,23 +45,35 @@ export type DriverFormData = {
 };
 
 type DriverFormDialogProps = {
+  cities: CityOption[];
   tariffs: TariffOption[];
   driver?: DriverFormData;
+  defaultCityId?: number;
 };
 
-export function DriverFormDialog({ tariffs, driver }: DriverFormDialogProps) {
+export function DriverFormDialog({
+  cities,
+  tariffs,
+  driver,
+  defaultCityId,
+}: DriverFormDialogProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const isEdit = Boolean(driver);
 
+  const initialCityId = driver?.cityId ?? defaultCityId ?? cities[0]?.id ?? 0;
   const initialValues: DriverUpdateInput = {
+    cityId: initialCityId,
     name: driver?.name ?? "",
     phone: driver?.phone ?? "",
     email: driver?.email ?? "",
     password: "",
     car: driver?.car ?? "",
     plate: driver?.plate ?? "",
-    tariffId: driver?.tariffId ?? tariffs[0]?.id ?? "",
+    tariffId:
+      driver?.tariffId ??
+      tariffs.find((tariff) => tariff.cityId === initialCityId)?.id ??
+      "",
   };
 
   const form = useForm<DriverUpdateInput>({
@@ -67,7 +81,17 @@ export function DriverFormDialog({ tariffs, driver }: DriverFormDialogProps) {
     defaultValues: initialValues,
   });
 
-  const tariffItems = tariffs.map((tariff) => ({
+  const selectedCityId = useWatch({ control: form.control, name: "cityId" });
+  const cityTariffs = tariffs.filter(
+    (tariff) => tariff.cityId === selectedCityId
+  );
+
+  const cityItems = cities.map((city) => ({
+    value: String(city.id),
+    label: city.name,
+  }));
+
+  const tariffItems = cityTariffs.map((tariff) => ({
     value: tariff.id,
     label: tariff.name,
   }));
@@ -117,7 +141,7 @@ export function DriverFormDialog({ tariffs, driver }: DriverFormDialogProps) {
             </DialogTitle>
             <DialogDescription>
               {isEdit
-                ? "Оновіть контактні дані, автомобіль або тариф."
+                ? "Оновіть контактні дані, місто, автомобіль або тариф."
                 : "Створіть обліковий запис водія. Входити він буде за поштою та паролем."}
             </DialogDescription>
           </DialogHeader>
@@ -223,36 +247,92 @@ export function DriverFormDialog({ tariffs, driver }: DriverFormDialogProps) {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="driver-tariff">Тариф</Label>
-              <Controller
-                control={form.control}
-                name="tariffId"
-                render={({ field }) => (
-                  <Select
-                    id="driver-tariff"
-                    items={tariffItems}
-                    value={field.value || null}
-                    onValueChange={(value) => field.onChange(value ?? "")}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Оберіть тариф" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {tariffs.map((tariff) => (
-                        <SelectItem key={tariff.id} value={tariff.id}>
-                          {tariff.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="driver-city">Місто</Label>
+                <Controller
+                  control={form.control}
+                  name="cityId"
+                  render={({ field }) => (
+                    <Select
+                      id="driver-city"
+                      items={cityItems}
+                      value={field.value > 0 ? String(field.value) : null}
+                      onValueChange={(value) => {
+                        const nextCityId = Number(value);
+                        field.onChange(nextCityId);
+
+                        const currentTariff = tariffs.find(
+                          (tariff) => tariff.id === form.getValues("tariffId")
+                        );
+
+                        if (!currentTariff || currentTariff.cityId !== nextCityId) {
+                          form.setValue(
+                            "tariffId",
+                            tariffs.find(
+                              (tariff) => tariff.cityId === nextCityId
+                            )?.id ?? "",
+                            { shouldValidate: true }
+                          );
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Оберіть місто" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {cities.map((city) => (
+                          <SelectItem key={city.id} value={String(city.id)}>
+                            {city.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.cityId && (
+                  <p className="text-sm text-destructive">
+                    {form.formState.errors.cityId.message}
+                  </p>
                 )}
-              />
-              {form.formState.errors.tariffId && (
-                <p className="text-sm text-destructive">
-                  {form.formState.errors.tariffId.message}
-                </p>
-              )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="driver-tariff">Тариф</Label>
+                <Controller
+                  control={form.control}
+                  name="tariffId"
+                  render={({ field }) => (
+                    <Select
+                      id="driver-tariff"
+                      items={tariffItems}
+                      value={field.value || null}
+                      onValueChange={(value) => field.onChange(value ?? "")}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Оберіть тариф" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {cityTariffs.map((tariff) => (
+                          <SelectItem key={tariff.id} value={tariff.id}>
+                            {tariff.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {form.formState.errors.tariffId && (
+                  <p className="text-sm text-destructive">
+                    {form.formState.errors.tariffId.message}
+                  </p>
+                )}
+                {cityTariffs.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    У цьому місті ще немає тарифів. Спочатку додайте тариф.
+                  </p>
+                )}
+              </div>
             </div>
 
             <DialogFooter>
@@ -263,7 +343,10 @@ export function DriverFormDialog({ tariffs, driver }: DriverFormDialogProps) {
               >
                 Скасувати
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Button
+                type="submit"
+                disabled={form.formState.isSubmitting || cityTariffs.length === 0}
+              >
                 {form.formState.isSubmitting
                   ? "Зберігаємо…"
                   : isEdit

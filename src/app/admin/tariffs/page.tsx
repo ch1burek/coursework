@@ -1,5 +1,6 @@
 import { Tags } from "lucide-react";
 
+import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
 import { RefreshButton } from "@/components/refresh-button";
 import {
@@ -24,12 +25,29 @@ import { formatPrice } from "@/lib/pricing";
 import { DeleteTariffButton } from "./delete-tariff-button";
 import { TariffFormDialog } from "./tariff-form-dialog";
 
-export default async function AdminTariffsPage() {
+export default async function AdminTariffsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ city?: string }>;
+}) {
   await requirePageRole("admin");
 
+  const params = await searchParams;
+  const cities = await db.city.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, slug: true, name: true },
+  });
+
+  const selectedCity =
+    typeof params.city === "string"
+      ? cities.find((city) => city.slug === params.city)
+      : undefined;
+
   const tariffs = await db.tariff.findMany({
-    orderBy: { basePrice: "asc" },
+    where: selectedCity ? { cityId: selectedCity.id } : undefined,
+    orderBy: [{ city: { name: "asc" } }, { basePrice: "asc" }],
     include: {
+      city: { select: { id: true, name: true } },
       _count: { select: { drivers: true, orders: true } },
     },
   });
@@ -45,9 +63,18 @@ export default async function AdminTariffsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <RefreshButton />
-          <TariffFormDialog />
+          <TariffFormDialog
+            cities={cities}
+            defaultCityId={selectedCity?.id}
+          />
         </div>
       </div>
+
+      <CityFilter
+        cities={cities}
+        selectedSlug={selectedCity?.slug}
+        basePath="/admin/tariffs"
+      />
 
       <Card>
         <CardHeader>
@@ -62,8 +89,16 @@ export default async function AdminTariffsPage() {
             <EmptyState
               compact
               icon={Tags}
-              title="Тарифів ще немає"
-              description="Додайте перший тариф, щоб пасажири могли замовляти поїздки."
+              title={
+                selectedCity
+                  ? `У місті ${selectedCity.name} тарифів немає`
+                  : "Тарифів ще немає"
+              }
+              description={
+                selectedCity
+                  ? "Додайте тариф для цього міста, щоб пасажири могли замовляти поїздки."
+                  : "Додайте перший тариф, щоб пасажири могли замовляти поїздки."
+              }
               className="px-4"
             />
           ) : (
@@ -71,7 +106,8 @@ export default async function AdminTariffsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-4">Назва</TableHead>
+                    <TableHead className="pl-4">Місто</TableHead>
+                    <TableHead>Назва</TableHead>
                     <TableHead className="text-right">Базова ціна</TableHead>
                     <TableHead className="text-right">За кілометр</TableHead>
                     <TableHead className="text-right">Водіїв</TableHead>
@@ -82,7 +118,10 @@ export default async function AdminTariffsPage() {
                 <TableBody>
                   {tariffs.map((tariff) => (
                     <TableRow key={tariff.id}>
-                      <TableCell className="pl-4 font-medium">
+                      <TableCell className="pl-4 whitespace-nowrap">
+                        {tariff.city.name}
+                      </TableCell>
+                      <TableCell className="font-medium">
                         {tariff.name}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
@@ -100,8 +139,10 @@ export default async function AdminTariffsPage() {
                       <TableCell className="pr-4">
                         <div className="flex justify-end gap-2">
                           <TariffFormDialog
+                            cities={cities}
                             tariff={{
                               id: tariff.id,
+                              cityId: tariff.cityId,
                               name: tariff.name,
                               basePrice: tariff.basePrice,
                               pricePerKm: tariff.pricePerKm,

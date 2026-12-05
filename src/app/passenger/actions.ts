@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 
 import {
-  findAvailableDriverId,
+  claimAvailableDriver,
   releaseDriverAndAssignNext,
 } from "@/lib/assign-driver";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { calcDistance, MAX_TRIP_KM } from "@/lib/distance";
+import { calcDistance, type DistanceCity } from "@/lib/distance";
 import {
   ACTIVE_ORDER_STATUSES,
   isCancellableOrderStatus,
@@ -28,16 +28,19 @@ export type DistanceResult = { km: number } | { error: string };
 
 async function resolveDistance(
   from: string,
-  to: string
+  to: string,
+  city: DistanceCity & { maxTripKm: number }
 ): Promise<DistanceResult> {
-  const km = await calcDistance(from, to);
+  const km = await calcDistance(from, to, city);
 
   if (km === null) {
-    return { error: "Не вдалося знайти одну з адрес у Вінниці" };
+    return { error: `Не вдалося знайти одну з адрес у місті ${city.name}` };
   }
 
-  if (km > MAX_TRIP_KM) {
-    return { error: "Занадто далека поїздка, максимум 50 км" };
+  if (km > city.maxTripKm) {
+    return {
+      error: `Занадто далека поїздка, максимум ${city.maxTripKm} км`,
+    };
   }
 
   return { km };
@@ -53,7 +56,8 @@ function revalidateOrderPages() {
 
 export async function getDistance(
   from: unknown,
-  to: unknown
+  to: unknown,
+  cityId: unknown
 ): Promise<DistanceResult> {
   const user = await getCurrentUser();
 
@@ -61,7 +65,7 @@ export async function getDistance(
     return { error: "Доступ заборонено" };
   }
 
-  const parsed = distanceSchema.safeParse({ from, to });
+  const parsed = distanceSchema.safeParse({ from, to, cityId });
 
   if (!parsed.success) {
     return {
@@ -69,7 +73,42 @@ export async function getDistance(
     };
   }
 
-  return resolveDistance(parsed.data.from, parsed.data.to);
+  const [profile, city] = await Promise.all([
+    db.user.findUnique({
+      where: { id: user.id },
+      select: { cityId: true },
+    }),
+    db.city.findUnique({
+      where: { id: parsed.data.cityId },
+      select: {
+        id: true,
+        name: true,
+        lat: true,
+        lon: true,
+        radiusKm: true,
+        maxTripKm: true,
+        status: true,
+      },
+    }),
+  ]);
+
+  if (!profile?.cityId) {
+    return { error: "Оберіть місто у профілі" };
+  }
+
+  if (!city) {
+    return { error: "Місто не знайдено" };
+  }
+
+  if (city.status !== "active") {
+    return { error: "Сервіс у цьому місті скоро з'явиться" };
+  }
+
+  if (city.id !== profile.cityId) {
+    return { error: "Замовляти таксі можна лише в обраному місті" };
+  }
+
+  return resolveDistance(parsed.data.from, parsed.data.to, city);
 }
 
 export async function createOrder(input: unknown): Promise<CreateOrderResult> {
@@ -88,18 +127,65 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
     };
   }
 
-  const tariff = await db.tariff.findUnique({
-    where: { id: parsed.data.tariffId },
-  });
+  const [profile, city, tariff] = await Promise.all([
+    db.user.findUnique({
+      where: { id: user.id },
+      select: { cityId: true },
+    }),
+    db.city.findUnique({
+      where: { id: parsed.data.cityId },
+      select: {
+        id: true,
+        name: true,
+        lat: true,
+        lon: true,
+        radiusKm: true,
+        maxTripKm: true,
+        status: true,
+      },
+    }),
+    db.tariff.findUnique({
+      where: { id: parsed.data.tariffId },
+      select: {
+        id: true,
+        cityId: true,
+        basePrice: true,
+        pricePerKm: true,
+      },
+    }),
+  ]);
 
-  if (!tariff) {
+  if (!profile?.cityId) {
+    return { ok: false, message: "Оберіть місто у профілі" };
+  }
+
+  if (!city) {
+    return { ok: false, message: "Місто не знайдено" };
+  }
+
+  if (city.id !== profile.cityId) {
+    return {
+      ok: false,
+      message: "Замовляти таксі можна лише в обраному місті",
+    };
+  }
+
+  if (city.status !== "active") {
+    return {
+      ok: false,
+      message: "Сервіс у цьому місті скоро з'явиться",
+    };
+  }
+
+  if (!tariff || tariff.cityId !== city.id) {
     return { ok: false, message: "Обраний тариф не знайдено" };
   }
 
   // Не довіряємо відстані з клієнта: перераховуємо її за адресами на сервері.
   const distance = await resolveDistance(
     parsed.data.fromAddr,
-    parsed.data.toAddr
+    parsed.data.toAddr,
+    city
   );
 
   if ("error" in distance) {
@@ -121,12 +207,13 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
       return { error: "У вас вже є активне замовлення" };
     }
 
-    const driverId = await findAvailableDriverId(tx, tariff.id);
+    const driverId = await claimAvailableDriver(tx, city.id, tariff.id);
 
     await tx.order.create({
       data: {
         passengerId: user.id,
         driverId,
+        cityId: city.id,
         tariffId: tariff.id,
         fromAddr: parsed.data.fromAddr,
         toAddr: parsed.data.toAddr,
@@ -136,13 +223,6 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
         status: driverId ? "assigned" : "new",
       },
     });
-
-    if (driverId) {
-      await tx.driver.update({
-        where: { id: driverId },
-        data: { status: "busy" },
-      });
-    }
 
     return { driverId };
   });
@@ -233,9 +313,19 @@ export async function updateProfile(input: unknown): Promise<ActionResult> {
     };
   }
 
+  const city = await db.city.findFirst({
+    where: { id: parsed.data.cityId, status: "active" },
+    select: { id: true },
+  });
+
+  if (!city) {
+    return { ok: false, message: "Обране місто недоступне" };
+  }
+
   await db.user.update({
     where: { id: user.id },
     data: {
+      cityId: city.id,
       name: parsed.data.name,
       phone: parsed.data.phone,
     },

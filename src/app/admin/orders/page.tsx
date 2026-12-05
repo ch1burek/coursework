@@ -1,6 +1,7 @@
 import { SearchX } from "lucide-react";
 import Link from "next/link";
 
+import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
 import { RefreshButton } from "@/components/refresh-button";
 import { StatusBadge } from "@/components/status-badge";
@@ -37,7 +38,7 @@ import { AdminOrderActions } from "./admin-order-actions";
 export default async function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; city?: string }>;
 }) {
   await requirePageRole("admin");
 
@@ -47,12 +48,26 @@ export default async function AdminOrdersPage({
       ? params.status
       : null;
 
+  const cities = await db.city.findMany({
+    orderBy: { name: "asc" },
+    select: { id: true, slug: true, name: true },
+  });
+
+  const selectedCity =
+    typeof params.city === "string"
+      ? cities.find((city) => city.slug === params.city)
+      : undefined;
+
   const [orders, grouped] = await Promise.all([
     db.order.findMany({
-      where: statusFilter ? { status: statusFilter } : undefined,
+      where: {
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(selectedCity ? { cityId: selectedCity.id } : {}),
+      },
       orderBy: { createdAt: "desc" },
       include: {
         passenger: { select: { name: true, phone: true } },
+        city: { select: { name: true } },
         tariff: { select: { name: true } },
         driver: {
           select: {
@@ -64,6 +79,7 @@ export default async function AdminOrdersPage({
     }),
     db.order.groupBy({
       by: ["status"],
+      where: selectedCity ? { cityId: selectedCity.id } : undefined,
       _count: { _all: true },
     }),
   ]);
@@ -92,12 +108,28 @@ export default async function AdminOrdersPage({
         <RefreshButton />
       </div>
 
+      <CityFilter
+        cities={cities}
+        selectedSlug={selectedCity?.slug}
+        basePath="/admin/orders"
+        params={{ status: statusFilter ?? undefined }}
+      />
+
       <div className="flex flex-wrap gap-2">
         {filters.map((filter) => {
           const isActive = statusFilter === filter.status;
-          const href = filter.status
-            ? `/admin/orders?status=${filter.status}`
-            : "/admin/orders";
+          const search = new URLSearchParams();
+
+          if (filter.status) {
+            search.set("status", filter.status);
+          }
+
+          if (selectedCity) {
+            search.set("city", selectedCity.slug);
+          }
+
+          const query = search.toString();
+          const href = query ? `/admin/orders?${query}` : "/admin/orders";
 
           return (
             <Link
@@ -153,6 +185,7 @@ export default async function AdminOrdersPage({
                   <TableRow>
                     <TableHead className="pl-4">Дата</TableHead>
                     <TableHead>Пасажир</TableHead>
+                    <TableHead>Місто</TableHead>
                     <TableHead>Маршрут</TableHead>
                     <TableHead>Тариф</TableHead>
                     <TableHead>Водій</TableHead>
@@ -173,6 +206,9 @@ export default async function AdminOrdersPage({
                         <p className="text-xs text-muted-foreground">
                           {order.passenger.phone}
                         </p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {order.city.name}
                       </TableCell>
                       <TableCell className="min-w-56">
                         {order.fromAddr} → {order.toAddr}

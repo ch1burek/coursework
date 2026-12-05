@@ -31,7 +31,9 @@ export default async function DriverPage() {
       plate: true,
       isOnline: true,
       status: true,
+      cityId: true,
       tariffId: true,
+      city: { select: { name: true } },
       tariff: { select: { name: true } },
     },
   });
@@ -59,7 +61,11 @@ export default async function DriverPage() {
       },
     }),
     db.order.count({
-      where: { status: "new", tariffId: driver.tariffId },
+      where: {
+        status: "new",
+        cityId: driver.cityId,
+        tariffId: driver.tariffId,
+      },
     }),
   ]);
 
@@ -69,7 +75,8 @@ export default async function DriverPage() {
         <div>
           <h1 className="font-heading text-2xl font-semibold">Поточна поїздка</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {driver.car} · {driver.plate} · тариф {driver.tariff.name}
+            {driver.city.name} · {driver.car} · {driver.plate} · тариф{" "}
+            {driver.tariff.name}
           </p>
         </div>
         <RefreshButton />
@@ -81,7 +88,8 @@ export default async function DriverPage() {
             <div>
               <CardTitle>Статус водія</CardTitle>
               <CardDescription>
-                Увімкніть онлайн, щоб отримувати замовлення свого тарифу.
+                Увімкніть онлайн, щоб отримувати замовлення свого тарифу в місті{" "}
+                {driver.city.name}.
               </CardDescription>
             </div>
             <OnlineToggle isOnline={driver.isOnline} />
@@ -97,8 +105,9 @@ export default async function DriverPage() {
           </p>
           {queuedCount > 0 && (
             <p className="text-amber-700 dark:text-amber-400">
-              У черзі вашого тарифу: {queuedCount}. Натисніть «Оновити» або
-              перемкніть онлайн, щоб отримати замовлення.
+              У черзі вашого тарифу в місті {driver.city.name}: {queuedCount}.
+              Натисніть «Оновити» або перемкніть онлайн, щоб отримати
+              замовлення.
             </p>
           )}
         </CardContent>

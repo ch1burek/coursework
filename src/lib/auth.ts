@@ -4,10 +4,11 @@ import { getServerSession } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
 
+import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validations";
 
-export type Role = "passenger" | "driver" | "admin";
+export type { Role };
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },

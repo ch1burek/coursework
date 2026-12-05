@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CITY_CENTER, haversineKm } from "./distance";
+import { haversineKm } from "./distance";
+
+const CITY_CENTER = { lat: 49.2328, lon: 28.481 };
 
 describe("haversineKm", () => {
   it("визначає відстань між двома точками у Вінниці", () => {

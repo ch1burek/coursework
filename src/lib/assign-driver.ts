@@ -1,15 +1,19 @@
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
- * Знаходить вільного онлайн-водія потрібного тарифу,
- * який має найменше завершених замовлень.
+ * Атомарно захоплює вільного онлайн-водія потрібного міста й тарифу.
+ * Серед кандидатів першим обирається водій із найменшою кількістю
+ * завершених замовлень. Якщо кандидата вже забрав інший запит,
+ * переходимо до наступного.
  */
-export async function findAvailableDriverId(
+export async function claimAvailableDriver(
   tx: Prisma.TransactionClient,
+  cityId: number,
   tariffId: string
 ): Promise<string | null> {
   const drivers = await tx.driver.findMany({
     where: {
+      cityId,
       tariffId,
       isOnline: true,
       status: "free",
@@ -25,57 +29,93 @@ export async function findAvailableDriverId(
     orderBy: { id: "asc" },
   });
 
-  if (drivers.length === 0) {
-    return null;
-  }
+  const candidates = [...drivers].sort(
+    (a, b) =>
+      a._count.orders - b._count.orders || a.id.localeCompare(b.id)
+  );
 
-  let best = drivers[0];
+  for (const candidate of candidates) {
+    const claimed = await tx.driver.updateMany({
+      where: {
+        id: candidate.id,
+        status: "free",
+        isOnline: true,
+      },
+      data: { status: "busy" },
+    });
 
-  for (const driver of drivers) {
-    if (driver._count.orders < best._count.orders) {
-      best = driver;
+    if (claimed.count === 1) {
+      return candidate.id;
     }
   }
 
-  return best.id;
+  return null;
 }
 
 /**
- * Віддає водію найстаріше замовлення з черги його тарифу.
- * Повертає id замовлення або null, якщо черга порожня.
+ * Атомарно віддає водію найстаріше замовлення з черги його міста й тарифу.
+ * Водій спочатку захоплюється як busy, потім замовлення переводиться
+ * з new в assigned. Якщо замовлення вже забрали, пробуємо наступне.
  */
 export async function assignNextQueuedOrder(
   tx: Prisma.TransactionClient,
   driverId: string,
+  cityId: number,
   tariffId: string
 ): Promise<string | null> {
-  const queuedOrder = await tx.order.findFirst({
-    where: { status: "new", tariffId },
-    orderBy: { createdAt: "asc" },
-    select: { id: true },
-  });
+  const attemptedOrderIds = new Set<string>();
 
-  if (!queuedOrder) {
-    return null;
+  for (;;) {
+    const queuedOrder = await tx.order.findFirst({
+      where: { status: "new", cityId, tariffId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    });
+
+    if (!queuedOrder) {
+      return null;
+    }
+
+    if (attemptedOrderIds.has(queuedOrder.id)) {
+      return null;
+    }
+
+    attemptedOrderIds.add(queuedOrder.id);
+
+    const driverClaimed = await tx.driver.updateMany({
+      where: {
+        id: driverId,
+        status: "free",
+        isOnline: true,
+      },
+      data: { status: "busy" },
+    });
+
+    if (driverClaimed.count !== 1) {
+      return null;
+    }
+
+    const orderClaimed = await tx.order.updateMany({
+      where: { id: queuedOrder.id, status: "new" },
+      data: { driverId, status: "assigned" },
+    });
+
+    if (orderClaimed.count === 1) {
+      return queuedOrder.id;
+    }
+
+    // Замовлення забрав інший водій — звільняємо свого й пробуємо далі.
+    await tx.driver.updateMany({
+      where: { id: driverId, status: "busy" },
+      data: { status: "free" },
+    });
   }
-
-  await tx.order.update({
-    where: { id: queuedOrder.id },
-    data: { driverId, status: "assigned" },
-  });
-
-  await tx.driver.update({
-    where: { id: driverId },
-    data: { status: "busy" },
-  });
-
-  return queuedOrder.id;
 }
 
 /**
  * Звільняє водія після завершення/скасування поїздки.
- * Якщо водій онлайн і в черзі є замовлення його тарифу —
- * одразу призначає найстаріше.
+ * Якщо водій онлайн і в черзі його міста та тарифу є замовлення —
+ * одразу атомарно призначає найстаріше.
  */
 export async function releaseDriverAndAssignNext(
   tx: Prisma.TransactionClient,
@@ -84,12 +124,22 @@ export async function releaseDriverAndAssignNext(
   const driver = await tx.driver.update({
     where: { id: driverId },
     data: { status: "free" },
-    select: { tariffId: true, isOnline: true },
+    select: {
+      id: true,
+      cityId: true,
+      tariffId: true,
+      isOnline: true,
+    },
   });
 
   if (!driver.isOnline) {
     return null;
   }
 
-  return assignNextQueuedOrder(tx, driverId, driver.tariffId);
+  return assignNextQueuedOrder(
+    tx,
+    driver.id,
+    driver.cityId,
+    driver.tariffId
+  );
 }

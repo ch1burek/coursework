@@ -4,66 +4,128 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id           String  @id @default(cuid())
-  name         String
-  phone        String
-  email        String  @unique
-  passwordHash String
-  role         String  @default("passenger")
-
-  driver Driver?
-  orders Order[] @relation("PassengerOrders")
+enum Role {
+  passenger
+  driver
+  admin
 }
 
-model Driver {
-  id       String  @id @default(cuid())
-  userId   String  @unique
-  car      String
-  plate    String  @unique
-  tariffId String
-  isOnline Boolean @default(false)
-  status   String  @default("free")
-
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tariff Tariff  @relation(fields: [tariffId], references: [id])
-  orders Order[]
-
-  @@index([tariffId, isOnline, status])
+enum OrderStatus {
+  new
+  assigned
+  arrived
+  in_progress
+  completed
+  cancelled
 }
 
-model Tariff {
-  id          String @id @default(cuid())
-  name        String @unique
-  basePrice   Int
-  pricePerKm  Int
+enum DriverStatus {
+  free
+  busy
+}
 
+enum PaymentMethod {
+  cash
+  card
+}
+
+enum CityStatus {
+  active
+  soon
+}
+
+model City {
+  id        Int        @id @default(autoincrement())
+  slug      String     @unique
+  name      String     @unique
+  lat       Float
+  lon       Float
+  radiusKm  Float      @default(15)
+  maxTripKm Float      @default(50)
+  status    CityStatus @default(active)
+
+  tariffs Tariff[]
   drivers Driver[]
+  users   User[]
   orders  Order[]
 }
 
+model User {
+  id           String @id @default(cuid())
+  name         String
+  phone        String
+  email        String @unique
+  passwordHash String
+  role         Role   @default(passenger)
+  cityId       Int?
+
+  city   City?   @relation(fields: [cityId], references: [id])
+  driver Driver?
+  orders Order[] @relation("PassengerOrders")
+
+  @@index([cityId])
+}
+
+model Driver {
+  id       String       @id @default(cuid())
+  userId   String       @unique
+  cityId   Int
+  car      String
+  plate    String       @unique
+  tariffId String
+  isOnline Boolean      @default(false)
+  status   DriverStatus @default(free)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city   City   @relation(fields: [cityId], references: [id])
+  tariff Tariff @relation(fields: [tariffId], references: [id])
+  orders Order[]
+
+  @@index([tariffId, isOnline, status])
+  @@index([cityId, isOnline, status])
+}
+
+model Tariff {
+  id         String @id @default(cuid())
+  cityId     Int
+  name       String
+  basePrice  Int
+  pricePerKm Int
+
+  city    City     @relation(fields: [cityId], references: [id])
+  drivers Driver[]
+  orders  Order[]
+
+  @@unique([cityId, name])
+  @@index([cityId])
+}
+
 model Order {
-  id            String    @id @default(cuid())
+  id            String        @id @default(cuid())
   passengerId   String
   driverId      String?
+  cityId        Int
   tariffId      String
   fromAddr      String
   toAddr        String
   distanceKm    Float
   price         Int
-  paymentMethod String
-  status        String    @default("new")
-  createdAt     DateTime  @default(now())
+  paymentMethod PaymentMethod
+  status        OrderStatus   @default(new)
+  createdAt     DateTime      @default(now())
   completedAt   DateTime?
 
   passenger User   @relation("PassengerOrders", fields: [passengerId], references: [id])
   driver    Driver? @relation(fields: [driverId], references: [id])
-  tariff    Tariff  @relation(fields: [tariffId], references: [id])
+  city      City   @relation(fields: [cityId], references: [id])
+  tariff    Tariff @relation(fields: [tariffId], references: [id])
 
   @@index([status, tariffId, createdAt])
-  @@index([driverId, status])
+  @@index([cityId, status])
+  @@index([driverId])
+  @@index([passengerId])
 }

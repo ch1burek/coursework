@@ -38,7 +38,7 @@ export async function setOnlineStatus(
 
   const driver = await db.driver.findUnique({
     where: { userId: user.id },
-    select: { id: true, status: true, tariffId: true },
+    select: { id: true, status: true, cityId: true, tariffId: true },
   });
 
   if (!driver) {
@@ -65,7 +65,12 @@ export async function setOnlineStatus(
         return null;
       }
 
-      return assignNextQueuedOrder(tx, driver.id, driver.tariffId);
+      return assignNextQueuedOrder(
+        tx,
+        driver.id,
+        driver.cityId,
+        driver.tariffId
+      );
     });
   } else {
     await db.driver.update({

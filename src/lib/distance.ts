@@ -1,7 +1,4 @@
-export const CITY = "Вінниця";
-export const CITY_CENTER = { lat: 49.2328, lon: 28.481 };
-export const MAX_CITY_RADIUS_KM = 15;
-export const MAX_TRIP_KM = 50;
+import type { City } from "@/generated/prisma/client";
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const OSRM_URL = "https://router.project-osrm.org/route/v1/driving";
@@ -13,6 +10,8 @@ export type Coordinates = {
   lat: number;
   lon: number;
 };
+
+export type DistanceCity = Pick<City, "name" | "lat" | "lon" | "radiusKm">;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -37,10 +36,13 @@ export function haversineKm(a: Coordinates, b: Coordinates): number {
 }
 
 /**
- * Геокодує адресу в межах Вінниці через Nominatim.
+ * Геокодує адресу в межах міста через Nominatim.
  * Повертає null, якщо адресу не знайдено або вона поза містом.
  */
-export async function geocode(address: string): Promise<Coordinates | null> {
+export async function geocode(
+  address: string,
+  city: DistanceCity
+): Promise<Coordinates | null> {
   const query = address.trim();
 
   if (query.length === 0) {
@@ -49,7 +51,7 @@ export async function geocode(address: string): Promise<Coordinates | null> {
 
   try {
     const url = new URL(NOMINATIM_URL);
-    url.searchParams.set("q", `${query}, ${CITY}`);
+    url.searchParams.set("q", `${query}, ${city.name}`);
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("limit", "1");
     url.searchParams.set("countrycodes", "ua");
@@ -89,8 +91,9 @@ export async function geocode(address: string): Promise<Coordinates | null> {
     }
 
     const point: Coordinates = { lat, lon };
+    const cityCenter: Coordinates = { lat: city.lat, lon: city.lon };
 
-    if (haversineKm(CITY_CENTER, point) > MAX_CITY_RADIUS_KM) {
+    if (haversineKm(cityCenter, point) > city.radiusKm) {
       return null;
     }
 
@@ -108,8 +111,7 @@ export async function routeDistanceKm(
   a: Coordinates,
   b: Coordinates
 ): Promise<number> {
-  const fallback = () =>
-    Math.round(haversineKm(a, b) * 1.3 * 10) / 10;
+  const fallback = () => Math.round(haversineKm(a, b) * 1.3 * 10) / 10;
 
   try {
     const url = new URL(
@@ -159,15 +161,16 @@ export async function routeDistanceKm(
  */
 export async function calcDistance(
   from: string,
-  to: string
+  to: string,
+  city: DistanceCity
 ): Promise<number | null> {
-  const fromPoint = await geocode(from);
+  const fromPoint = await geocode(from, city);
 
   if (!fromPoint) {
     return null;
   }
 
-  const toPoint = await geocode(to);
+  const toPoint = await geocode(to, city);
 
   if (!toPoint) {
     return null;

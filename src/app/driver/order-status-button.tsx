@@ -6,14 +6,14 @@ import { toast } from "sonner";
 
 import { advanceOrderStatus } from "@/app/driver/actions";
 import { Button } from "@/components/ui/button";
-import { DRIVER_STATUS_LABELS } from "@/lib/orders";
+import { DRIVER_STATUS_LABELS, type OrderStatus } from "@/lib/orders";
 
 export function OrderStatusButton({
   orderId,
   status,
 }: {
   orderId: string;
-  status: string;
+  status: OrderStatus;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();

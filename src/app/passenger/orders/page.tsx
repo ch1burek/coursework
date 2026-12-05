@@ -39,6 +39,7 @@ export default async function PassengerOrdersPage() {
     where: { passengerId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
+      city: { select: { name: true } },
       tariff: { select: { name: true } },
       driver: {
         select: {
@@ -79,6 +80,10 @@ export default async function PassengerOrdersPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
             <div className="grid gap-2 sm:grid-cols-2">
+              <p>
+                <span className="text-muted-foreground">Місто: </span>
+                {activeOrder.city.name}
+              </p>
               <p>
                 <span className="text-muted-foreground">Тариф: </span>
                 {activeOrder.tariff.name}
@@ -139,6 +144,7 @@ export default async function PassengerOrdersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Дата</TableHead>
+                  <TableHead>Місто</TableHead>
                   <TableHead>Маршрут</TableHead>
                   <TableHead>Тариф</TableHead>
                   <TableHead>Водій</TableHead>
@@ -152,6 +158,9 @@ export default async function PassengerOrdersPage() {
                   <TableRow key={order.id}>
                     <TableCell className="whitespace-nowrap">
                       {formatDateTime(order.createdAt)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {order.city.name}
                     </TableCell>
                     <TableCell className="min-w-56">
                       {order.fromAddr} → {order.toAddr}

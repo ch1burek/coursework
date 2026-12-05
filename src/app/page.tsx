@@ -27,12 +27,35 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { calcPrice, formatPrice } from "@/lib/pricing";
+import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = {
-  title: "Таксі Сервіс — замовлення таксі онлайн",
-  description:
-    "Автоматизована система сервісу таксі у Вінниці: замовляйте поїздки, обирайте тариф і відстежуйте статус виконання в особистому кабінеті.",
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ city?: string }>;
+}): Promise<Metadata> {
+  const params = await searchParams;
+  const activeCities = await db.city.findMany({
+    where: { status: "active" },
+    orderBy: { name: "asc" },
+    select: { slug: true, name: true },
+  });
+  const city =
+    activeCities.find((item) => item.slug === params.city) ?? activeCities[0];
+
+  if (!city) {
+    return {
+      title: "Таксі Сервіс — замовлення таксі онлайн",
+      description:
+        "Автоматизована система сервісу таксі: замовляйте поїздки, обирайте тариф і відстежуйте статус виконання в особистому кабінеті.",
+    };
+  }
+
+  return {
+    title: `Таксі у ${city.name} — Таксі Сервіс`,
+    description: `Замовляйте таксі онлайн у ${city.name}: автоматичний підбір водія, прозора вартість і статус поїздки в особистому кабінеті.`,
+  };
+}
 
 const cabinetPaths: Record<string, string> = {
   passenger: "/passenger",
@@ -40,62 +63,111 @@ const cabinetPaths: Record<string, string> = {
   admin: "/admin",
 };
 
-const features = [
-  {
-    icon: Navigation,
-    title: "Автоматичний підбір водія",
-    description:
-      "Система обирає вільного водія вашого тарифу з найменшою кількістю виконаних поїздок.",
-  },
-  {
-    icon: Wallet,
-    title: "Прозора вартість",
-    description:
-      "Система визначає відстань за адресами у Вінниці, а ціна розраховується до підтвердження замовлення: базова ціна плюс відстань, помножена на ціну кілометра.",
-  },
-  {
-    icon: Clock3,
-    title: "Розумна черга",
-    description:
-      "Якщо всі водії зайняті, замовлення чекає у черзі й автоматично призначається, щойно водій звільниться.",
-  },
-];
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ city?: string }>;
+}) {
+  const params = await searchParams;
 
-const steps = [
-  {
-    icon: UserPlus,
-    title: "Зареєструйтеся",
-    description:
-      "Створіть обліковий запис пасажира — це займає кілька хвилин.",
-  },
-  {
-    icon: Route,
-    title: "Опишіть поїздку",
-    description:
-      "Вкажіть адреси у Вінниці, оберіть тариф і спосіб оплати. Відстань і вартість з'являться автоматично.",
-  },
-  {
-    icon: CarFront,
-    title: "Вирушайте",
-    description:
-      "Система призначить водія. Статус поїздки та дані автомобіля видно в кабінеті.",
-  },
-];
-
-export default async function HomePage() {
-  const [user, tariffs] = await Promise.all([
+  const [user, cities] = await Promise.all([
     getCurrentUser(),
-    db.tariff.findMany({
-      orderBy: { basePrice: "asc" },
-      select: { id: true, name: true, basePrice: true, pricePerKm: true },
+    db.city.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, slug: true, name: true, status: true },
     }),
   ]);
 
-  const cabinetHref = user ? (cabinetPaths[user.role] ?? "/") : "/register";
+  const activeCities = cities.filter((city) => city.status === "active");
+  const soonCities = cities.filter((city) => city.status === "soon");
+  const requestedCity =
+    typeof params.city === "string"
+      ? activeCities.find((city) => city.slug === params.city)
+      : undefined;
+  const selectedCity = requestedCity ?? activeCities[0] ?? null;
+  const cityName = selectedCity?.name;
+
+  const [tariffs, sampleDriver] = selectedCity
+    ? await Promise.all([
+        db.tariff.findMany({
+          where: { cityId: selectedCity.id },
+          orderBy: { basePrice: "asc" },
+          select: { id: true, name: true, basePrice: true, pricePerKm: true },
+        }),
+        db.driver.findFirst({
+          where: { cityId: selectedCity.id },
+          orderBy: [{ isOnline: "desc" }, { user: { name: "asc" } }],
+          select: {
+            car: true,
+            plate: true,
+            isOnline: true,
+            user: { select: { name: true } },
+          },
+        }),
+      ])
+    : [[], null];
+
+  const features = [
+    {
+      icon: Navigation,
+      title: "Автоматичний підбір водія",
+      description:
+        "Система обирає вільного водія вашого тарифу з найменшою кількістю виконаних поїздок.",
+    },
+    {
+      icon: Wallet,
+      title: "Прозора вартість",
+      description: cityName
+        ? `Система визначає відстань за адресами у ${cityName}, а ціна розраховується до підтвердження замовлення: базова ціна плюс відстань, помножена на ціну кілометра.`
+        : "Система визначає відстань за адресами, а ціна розраховується до підтвердження замовлення: базова ціна плюс відстань, помножена на ціну кілометра.",
+    },
+    {
+      icon: Clock3,
+      title: "Розумна черга",
+      description:
+        "Якщо всі водії зайняті, замовлення чекає у черзі й автоматично призначається, щойно водій звільниться.",
+    },
+  ];
+
+  const steps = [
+    {
+      icon: UserPlus,
+      title: "Зареєструйтеся",
+      description:
+        "Створіть обліковий запис пасажира — це займає кілька хвилин.",
+    },
+    {
+      icon: Route,
+      title: "Опишіть поїздку",
+      description: cityName
+        ? `Вкажіть адреси у ${cityName}, оберіть тариф і спосіб оплати. Відстань і вартість з'являться автоматично.`
+        : "Вкажіть адреси, оберіть тариф і спосіб оплати. Відстань і вартість з'являться автоматично.",
+    },
+    {
+      icon: CarFront,
+      title: "Вирушайте",
+      description:
+        "Система призначить водія. Статус поїздки та дані автомобіля видно в кабінеті.",
+    },
+  ];
+
+  const registerHref = selectedCity
+    ? `/register?city=${selectedCity.slug}`
+    : "/register";
+  const cabinetHref = user ? (cabinetPaths[user.role] ?? "/") : registerHref;
   const sampleTariff = tariffs[0];
   const samplePrice = sampleTariff
     ? calcPrice(sampleTariff.basePrice, sampleTariff.pricePerKm, 5)
     : null;
+  const sampleDriverName = sampleDriver?.user.name ?? "Ваш водій";
+  const sampleDriverInitials = sampleDriver
+    ? sampleDriver.user.name
+        .split(" ")
+        .map((part) => part[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : "ТС";
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -118,6 +190,12 @@ export default async function HomePage() {
               className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               Можливості
+            </Link>
+            <Link
+              href="#cities"
+              className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Міста
             </Link>
             <Link
               href="#tariffs"
@@ -158,7 +236,7 @@ export default async function HomePage() {
                 <Button
                   size="sm"
                   nativeButton={false}
-                  render={<Link href="/register" />}
+                  render={<Link href={registerHref} />}
                 >
                   <UserPlus />
                   Реєстрація
@@ -179,7 +257,7 @@ export default async function HomePage() {
                 </Badge>
                 <Badge variant="outline" className="bg-background">
                   <MapPin className="size-3.5" />
-                  Працюємо у Вінниці
+                  {cityName ? `Працюємо у ${cityName}` : "Сервіс скоро з'явиться"}
                 </Badge>
               </div>
 
@@ -188,9 +266,9 @@ export default async function HomePage() {
               </h1>
 
               <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Сервіс працює у Вінниці. Вкажіть адреси — система сама визначить
-                відстань по дорогах, розрахує вартість і призначить вільного
-                водія. Статус поїздки завжди видно в особистому кабінеті.
+                {cityName
+                  ? `Сервіс працює у ${cityName}. Вкажіть адреси — система сама визначить відстань по дорогах, розрахує вартість і призначить вільного водія. Статус поїздки завжди видно в особистому кабінеті.`
+                  : "Сервіс готується до запуску в нових містах. Оберіть місто зі списку нижче або завітайте трохи пізніше."}
               </p>
 
               <div className="mt-7 flex flex-col gap-2 sm:flex-row">
@@ -250,7 +328,7 @@ export default async function HomePage() {
                     <div className="flex flex-col">
                       <span className="text-xs text-muted-foreground">Звідки</span>
                       <span className="text-sm font-medium">
-                        вул. Соборна, 59
+                        вул. Центральна, 1
                       </span>
                     </div>
                   </div>
@@ -260,7 +338,7 @@ export default async function HomePage() {
                     <div className="flex flex-col">
                       <span className="text-xs text-muted-foreground">Куди</span>
                       <span className="text-sm font-medium">
-                        вул. Келецька, 82
+                        вул. Паркова, 10
                       </span>
                     </div>
                   </div>
@@ -282,23 +360,108 @@ export default async function HomePage() {
 
                 <div className="mt-5 flex items-center gap-3 rounded-lg border p-3">
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                    АШ
+                    {sampleDriverInitials}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
-                      Андрій Шевченко
+                      {sampleDriverName}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      Renault Logan · AA 1001 BB
+                      {sampleDriver
+                        ? `${sampleDriver.car} · ${sampleDriver.plate}`
+                        : "Автомобіль призначимо після замовлення"}
                     </p>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="size-3.5" />
-                    Онлайн
+                  <span
+                    className={cn(
+                      "flex shrink-0 items-center gap-1 text-xs font-medium",
+                      sampleDriver?.isOnline
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-muted-foreground"
+                    )}
+                  >
+                    {sampleDriver?.isOnline ? (
+                      <CheckCircle2 className="size-3.5" />
+                    ) : (
+                      <Clock3 className="size-3.5" />
+                    )}
+                    {sampleDriver?.isOnline ? "Онлайн" : "Очікує"}
                   </span>
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="cities" className="border-b">
+          <div className="mx-auto w-full max-w-6xl scroll-mt-20 px-4 py-12 sm:py-14">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <h2 className="font-heading text-2xl font-semibold sm:text-3xl">
+                  Міста обслуговування
+                </h2>
+                <p className="mt-2 text-muted-foreground">
+                  Оберіть місто, щоб побачити місцеві тарифи та зареєструватися.
+                </p>
+              </div>
+              {selectedCity && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <MapPin className="size-4" />
+                  Обрано:{" "}
+                  <span className="font-medium text-foreground">
+                    {selectedCity.name}
+                  </span>
+                </p>
+              )}
+            </div>
+
+            {cities.length === 0 ? (
+              <EmptyState
+                icon={MapPin}
+                title="Міста ще не підключені"
+                description="Сервіс готується до запуску. Спробуйте пізніше."
+                className="mt-6"
+              />
+            ) : (
+              <div className="mt-6 flex flex-wrap gap-2">
+                {activeCities.map((city) => {
+                  const isSelected = city.id === selectedCity?.id;
+
+                  return (
+                    <Link
+                      key={city.id}
+                      href={`/?city=${city.slug}#tariffs`}
+                      aria-current={isSelected ? "true" : undefined}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors",
+                        isSelected
+                          ? "border-transparent bg-primary text-primary-foreground"
+                          : "bg-background hover:bg-muted"
+                      )}
+                    >
+                      <MapPin className="size-4" />
+                      {city.name}
+                    </Link>
+                  );
+                })}
+
+                {soonCities.map((city) => (
+                  <span
+                    key={city.id}
+                    className="inline-flex items-center gap-2 rounded-full border border-dashed px-4 py-2 text-sm text-muted-foreground"
+                  >
+                    <MapPin className="size-4" />
+                    {city.name}
+                    <Badge
+                      variant="outline"
+                      className="border-transparent bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      Скоро
+                    </Badge>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
@@ -338,7 +501,7 @@ export default async function HomePage() {
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="max-w-2xl">
                 <h2 className="font-heading text-2xl font-semibold sm:text-3xl">
-                  Тарифи та ціни
+                  {cityName ? `Тарифи у ${cityName}` : "Тарифи та ціни"}
                 </h2>
                 <p className="mt-2 text-muted-foreground">
                   Вартість поїздки розраховується автоматично за формулою
@@ -355,7 +518,11 @@ export default async function HomePage() {
               <EmptyState
                 icon={CarFront}
                 title="Тарифи тимчасово недоступні"
-                description="Спробуйте оновити сторінку трохи пізніше."
+                description={
+                  cityName
+                    ? `У місті ${cityName} тарифи ще не налаштовані. Спробуйте пізніше.`
+                    : "Оберіть місто, щоб побачити доступні тарифи."
+                }
                 className="mt-8"
               />
             ) : (
@@ -480,11 +647,14 @@ export default async function HomePage() {
             <Link href="/login" className="hover:text-foreground">
               Вхід
             </Link>
-            <Link href="/register" className="hover:text-foreground">
+            <Link href={registerHref} className="hover:text-foreground">
               Реєстрація
             </Link>
           </nav>
-          <p>© {new Date().getFullYear()} Таксі Сервіс · Вінниця</p>
+          <p>
+            © {new Date().getFullYear()} Таксі Сервіс
+            {cityName ? ` · ${cityName}` : ""}
+          </p>
         </div>
       </footer>
     </div>

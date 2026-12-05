@@ -1,4 +1,4 @@
-import { Tags } from "lucide-react";
+import { MapPin, Tags } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -21,16 +21,30 @@ import { OrderForm } from "./order-form";
 export default async function PassengerPage() {
   const user = await requirePageRole("passenger");
 
-  const [tariffs, activeOrder] = await Promise.all([
-    db.tariff.findMany({
-      orderBy: { basePrice: "asc" },
-      select: {
-        id: true,
-        name: true,
-        basePrice: true,
-        pricePerKm: true,
+  const profile = await db.user.findUnique({
+    where: { id: user.id },
+    select: {
+      city: {
+        select: { id: true, name: true, status: true },
       },
-    }),
+    },
+  });
+
+  const city = profile?.city?.status === "active" ? profile.city : null;
+
+  const [tariffs, activeOrder] = await Promise.all([
+    city
+      ? db.tariff.findMany({
+          where: { cityId: city.id },
+          orderBy: { basePrice: "asc" },
+          select: {
+            id: true,
+            name: true,
+            basePrice: true,
+            pricePerKm: true,
+          },
+        })
+      : Promise.resolve([]),
     db.order.findFirst({
       where: {
         passengerId: user.id,
@@ -120,14 +134,31 @@ export default async function PassengerPage() {
       <div>
         <h1 className="font-heading text-2xl font-semibold">Замовлення таксі</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Вкажіть адреси у Вінниці, оберіть тариф і спосіб оплати — відстань і
-          вартість розрахуються автоматично.
+          {city
+            ? `Вкажіть адреси в місті ${city.name}, оберіть тариф і спосіб оплати — відстань і вартість розрахуються автоматично.`
+            : "Оберіть місто у профілі, щоб замовляти поїздки."}
         </p>
       </div>
 
       <Card>
         <CardContent>
-          {tariffs.length === 0 ? (
+          {!city ? (
+            <EmptyState
+              compact
+              icon={MapPin}
+              title="Місто не обрано"
+              description="Вкажіть місто у профілі, щоб бачити доступні тарифи та замовляти таксі."
+              action={
+                <Button
+                  size="sm"
+                  nativeButton={false}
+                  render={<Link href="/passenger/profile" />}
+                >
+                  Обрати місто
+                </Button>
+              }
+            />
+          ) : tariffs.length === 0 ? (
             <EmptyState
               compact
               icon={Tags}
@@ -135,7 +166,11 @@ export default async function PassengerPage() {
               description="Спробуйте оновити сторінку трохи пізніше."
             />
           ) : (
-            <OrderForm tariffs={tariffs} />
+            <OrderForm
+              cityId={city.id}
+              cityName={city.name}
+              tariffs={tariffs}
+            />
           )}
         </CardContent>
       </Card>

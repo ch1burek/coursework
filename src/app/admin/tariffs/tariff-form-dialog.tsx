@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { createTariff, updateTariff } from "@/app/admin/actions";
@@ -18,25 +18,39 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { CityOption } from "@/lib/cities";
 import { tariffSchema, type TariffInput } from "@/lib/validations";
 
 export type TariffFormData = {
   id: string;
+  cityId: number;
   name: string;
   basePrice: number;
   pricePerKm: number;
 };
 
 export function TariffFormDialog({
+  cities,
   tariff,
+  defaultCityId,
 }: {
+  cities: CityOption[];
   tariff?: TariffFormData;
+  defaultCityId?: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const isEdit = Boolean(tariff);
 
   const initialValues: TariffInput = {
+    cityId: tariff?.cityId ?? defaultCityId ?? cities[0]?.id ?? 0,
     name: tariff?.name ?? "",
     basePrice: tariff?.basePrice ?? 50,
     pricePerKm: tariff?.pricePerKm ?? 10,
@@ -46,6 +60,11 @@ export function TariffFormDialog({
     resolver: zodResolver(tariffSchema),
     defaultValues: initialValues,
   });
+
+  const cityItems = cities.map((city) => ({
+    value: String(city.id),
+    label: city.name,
+  }));
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
@@ -93,6 +112,44 @@ export function TariffFormDialog({
             className="flex flex-col gap-4"
             noValidate
           >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="tariff-city">Місто</Label>
+              <Controller
+                control={form.control}
+                name="cityId"
+                render={({ field }) => (
+                  <Select
+                    id="tariff-city"
+                    items={cityItems}
+                    value={field.value > 0 ? String(field.value) : null}
+                    onValueChange={(value) => field.onChange(Number(value))}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Оберіть місто" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cities.map((city) => (
+                        <SelectItem key={city.id} value={String(city.id)}>
+                          {city.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {form.formState.errors.cityId && (
+                <p className="text-sm text-destructive">
+                  {form.formState.errors.cityId.message}
+                </p>
+              )}
+              {isEdit && (
+                <p className="text-xs text-muted-foreground">
+                  Тариф, який уже використовується водіями або замовленнями,
+                  перенести в інше місто неможливо.
+                </p>
+              )}
+            </div>
+
             <div className="flex flex-col gap-2">
               <Label htmlFor="tariff-name">Назва</Label>
               <Input

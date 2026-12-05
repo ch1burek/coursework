@@ -32,13 +32,22 @@ const paymentOptions = [
   { value: "card", label: "Картка" },
 ];
 
-export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
+export function OrderForm({
+  cityId,
+  cityName,
+  tariffs,
+}: {
+  cityId: number;
+  cityName: string;
+  tariffs: TariffOption[];
+}) {
   const router = useRouter();
   const [isCalculating, setIsCalculating] = useState(false);
 
   const form = useForm<OrderInput>({
     resolver: zodResolver(orderSchema),
     defaultValues: {
+      cityId,
       fromAddr: "",
       toAddr: "",
       distanceKm: undefined,
@@ -78,7 +87,7 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
     const isValid = await form.trigger(["fromAddr", "toAddr"]);
 
     if (!isValid) {
-      toast.error("Вкажіть обидві адреси у Вінниці");
+      toast.error(`Вкажіть обидві адреси в місті ${cityName}`);
       return;
     }
 
@@ -88,7 +97,7 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
     setIsCalculating(true);
 
     try {
-      const result = await getDistance(from, to);
+      const result = await getDistance(from, to, form.getValues("cityId"));
 
       // Адреси могли змінитися, поки тривав запит — не показуємо застарілий результат.
       if (
@@ -170,7 +179,8 @@ export function OrderForm({ tariffs }: { tariffs: TariffOption[] }) {
 
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">
-          Вкажіть вулицю і номер будинку у Вінниці, наприклад: вул. Соборна, 59
+          Вкажіть вулицю і номер будинку в місті {cityName}, наприклад: вул.
+          Соборна, 59
         </p>
         <Button
           type="button"
