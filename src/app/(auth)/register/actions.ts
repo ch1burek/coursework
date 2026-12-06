@@ -2,12 +2,30 @@
 
 import { hash } from "bcryptjs";
 
+import { actionErrorMessage, logActionError } from "@/lib/action-error";
 import { db } from "@/lib/db";
+import { getClientIp, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/validations";
 
 export type RegisterResult = { ok: true } | { ok: false; message: string };
 
 export async function registerPassenger(input: unknown): Promise<RegisterResult> {
+  const ip = await getClientIp();
+  const limit = rateLimit(
+    `register:${ip}`,
+    RATE_LIMITS.registerPerIp.limit,
+    RATE_LIMITS.registerPerIp.windowMs
+  );
+
+  if (!limit.ok) {
+    const minutes = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+
+    return {
+      ok: false,
+      message: `Забагато спроб реєстрації. Спробуйте через ${minutes} хв`,
+    };
+  }
+
   const parsed = registerSchema.safeParse(input);
 
   if (!parsed.success) {
@@ -40,16 +58,28 @@ export async function registerPassenger(input: unknown): Promise<RegisterResult>
 
   const passwordHash = await hash(parsed.data.password, 10);
 
-  await db.user.create({
-    data: {
-      cityId: city.id,
-      name: parsed.data.name,
-      phone: parsed.data.phone,
-      email,
-      passwordHash,
-      role: "passenger",
-    },
-  });
+  try {
+    await db.user.create({
+      data: {
+        cityId: city.id,
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+        email,
+        passwordHash,
+        role: "passenger",
+      },
+    });
+  } catch (error) {
+    logActionError("register", error);
+
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося створити акаунт. Спробуйте ще раз"
+      ),
+    };
+  }
 
   return { ok: true };
 }

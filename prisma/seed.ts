@@ -11,6 +11,24 @@ if (!directUrl) {
   throw new Error("Не задано змінну середовища DIRECT_URL");
 }
 
+// Seed видаляє всі дані та створює демо-акаунти з відомими паролями,
+// тому випадковий запуск у production заборонений.
+if (process.env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "1") {
+  console.error(
+    "Seed не запускається у production: він стирає дані й створює демо-акаунти.\n" +
+      "Для свідомого запуску задайте SEED_ALLOW_PRODUCTION=1 (не робіть цього на публічному проді).\n" +
+      "Адміністратора для продакшену створюйте командою npm run create-admin."
+  );
+  process.exit(1);
+}
+
+// Демо-паролі можна перевизначити, щоб не використовувати типові значення
+// навіть на тестовому стенді.
+const demoAdminPassword = process.env.SEED_ADMIN_PASSWORD ?? "admin123";
+const demoDriverPassword = process.env.SEED_DRIVER_PASSWORD ?? "driver123";
+const demoPassengerPassword =
+  process.env.SEED_PASSENGER_PASSWORD ?? "passenger123";
+
 // Seed виконується через пряме з'єднання Neon, а не через pooled URL.
 const prisma = new PrismaClient({ datasourceUrl: directUrl });
 
@@ -189,9 +207,9 @@ const passengers: PassengerSeed[] = [
 
 async function main() {
   const [adminPassword, driverPassword, passengerPassword] = await Promise.all([
-    hash("admin123", 10),
-    hash("driver123", 10),
-    hash("passenger123", 10),
+    hash(demoAdminPassword, 10),
+    hash(demoDriverPassword, 10),
+    hash(demoPassengerPassword, 10),
   ]);
 
   await prisma.order.deleteMany();
@@ -299,11 +317,14 @@ async function main() {
   }
 
   console.log("Базу даних заповнено.");
-  console.log("Адмін: admin@taxi.ua / admin123");
+  console.log(`Адмін: admin@taxi.ua / ${demoAdminPassword}`);
   console.log("Водії: andrii@taxi.ua, serhii@taxi.ua, maria@taxi.ua,");
-  console.log("       dmytro@taxi.ua, oksana@taxi.ua, bohdan@taxi.ua / driver123");
+  console.log(`       dmytro@taxi.ua, oksana@taxi.ua, bohdan@taxi.ua / ${demoDriverPassword}`);
   console.log(
-    "Пасажири: olena@taxi.ua, ihor@taxi.ua, nataliia@taxi.ua, taras@taxi.ua / passenger123"
+    `Пасажири: olena@taxi.ua, ihor@taxi.ua, nataliia@taxi.ua, taras@taxi.ua / ${demoPassengerPassword}`
+  );
+  console.log(
+    "Це демо-акаунти. Не використовуйте ці паролі на публічному продакшені."
   );
 }
 

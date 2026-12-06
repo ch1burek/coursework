@@ -1,6 +1,8 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getNextAuthSecret } from "@/lib/env";
+
 const protectedRoutes: Record<string, string> = {
   "/passenger": "passenger",
   "/driver": "driver",
@@ -21,7 +23,7 @@ export async function proxy(request: NextRequest) {
   const [, requiredRole] = matched;
   const token = await getToken({
     req: request,
-    secret: process.env.NEXTAUTH_SECRET,
+    secret: getNextAuthSecret(),
   });
 
   if (!token) {

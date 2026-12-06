@@ -17,12 +17,17 @@ import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
 import { ACTIVE_ORDER_STATUSES, PAYMENT_METHOD_LABELS } from "@/lib/orders";
 import { formatPrice } from "@/lib/pricing";
+import {
+  KYIV_TIME_ZONE,
+  startOfDayWithOffset,
+} from "@/lib/time";
 
 import { DashboardChart, type OrdersByDay } from "./dashboard-chart";
 
 const dayLabelFormatter = new Intl.DateTimeFormat("uk-UA", {
   day: "2-digit",
   month: "2-digit",
+  timeZone: KYIV_TIME_ZONE,
 });
 
 export default async function AdminPage({
@@ -44,14 +49,12 @@ export default async function AdminPage({
       : undefined;
   const orderCityWhere = selectedCity ? { cityId: selectedCity.id } : {};
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(today);
-    day.setDate(today.getDate() - (6 - index));
-    return day;
-  });
+  // Дашборд рахує «день» за київським часом, інакше на Vercel (UTC)
+  // замовлення після 22:00/23:00 потрапляли б у наступну добу.
+  const now = new Date();
+  const days = Array.from({ length: 7 }, (_, index) =>
+    startOfDayWithOffset(now, index - 6, KYIV_TIME_ZONE)
+  );
 
   const weekStart = days[0];
 
@@ -108,8 +111,7 @@ export default async function AdminPage({
   ]);
 
   const chartData: OrdersByDay[] = days.map((day) => {
-    const nextDay = new Date(day);
-    nextDay.setDate(day.getDate() + 1);
+    const nextDay = startOfDayWithOffset(day, 1, KYIV_TIME_ZONE);
 
     const orders = weekOrders.filter(
       (order) => order.createdAt >= day && order.createdAt < nextDay

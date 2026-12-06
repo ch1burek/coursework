@@ -6,6 +6,7 @@ import {
   assignNextQueuedOrder,
   releaseDriverAndAssignNext,
 } from "@/lib/assign-driver";
+import { actionErrorMessage, logActionError } from "@/lib/action-error";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DRIVER_NEXT_STATUS, isOrderStatus, ORDER_STATUS_LABELS } from "@/lib/orders";
@@ -54,29 +55,41 @@ export async function setOnlineStatus(
 
   let assignedOrderId: string | null = null;
 
-  if (isOnline) {
-    assignedOrderId = await db.$transaction(async (tx) => {
-      await tx.driver.update({
-        where: { id: driver.id },
-        data: { isOnline: true },
+  try {
+    if (isOnline) {
+      assignedOrderId = await db.$transaction(async (tx) => {
+        await tx.driver.update({
+          where: { id: driver.id },
+          data: { isOnline: true },
+        });
+
+        if (driver.status !== "free") {
+          return null;
+        }
+
+        return assignNextQueuedOrder(
+          tx,
+          driver.id,
+          driver.cityId,
+          driver.tariffId
+        );
       });
+    } else {
+      await db.driver.update({
+        where: { id: driver.id },
+        data: { isOnline: false },
+      });
+    }
+  } catch (error) {
+    logActionError("set-online", error);
 
-      if (driver.status !== "free") {
-        return null;
-      }
-
-      return assignNextQueuedOrder(
-        tx,
-        driver.id,
-        driver.cityId,
-        driver.tariffId
-      );
-    });
-  } else {
-    await db.driver.update({
-      where: { id: driver.id },
-      data: { isOnline: false },
-    });
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося змінити статус. Спробуйте ще раз"
+      ),
+    };
   }
 
   revalidateDriverPages();
@@ -131,19 +144,31 @@ export async function advanceOrderStatus(
     return { ok: false, message: "Для цього замовлення зміна статусу недоступна" };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: order.id },
-      data:
-        nextStatus === "completed"
-          ? { status: nextStatus, completedAt: new Date() }
-          : { status: nextStatus },
-    });
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data:
+          nextStatus === "completed"
+            ? { status: nextStatus, completedAt: new Date() }
+            : { status: nextStatus },
+      });
 
-    if (nextStatus === "completed") {
-      await releaseDriverAndAssignNext(tx, driver.id);
-    }
-  });
+      if (nextStatus === "completed") {
+        await releaseDriverAndAssignNext(tx, driver.id);
+      }
+    });
+  } catch (error) {
+    logActionError("advance-order", error);
+
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося оновити статус замовлення. Спробуйте ще раз"
+      ),
+    };
+  }
 
   revalidateDriverPages();
 

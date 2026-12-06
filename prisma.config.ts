@@ -1,5 +1,12 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
+
+// CLI (migrate, db seed, studio) працює через пряме з'єднання Neon.
+// Застосунок використовує pooled DATABASE_URL у src/lib/db.ts.
+// DIRECT_URL може бути відсутнім (наприклад, на CI під час `prisma generate`),
+// тому підставляємо DATABASE_URL, а якщо немає жодного — лишаємо datasource
+// без url, щоб генерація клієнта не падала.
+const cliDatabaseUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -9,8 +16,8 @@ export default defineConfig({
   },
   engine: "classic",
   datasource: {
-    // CLI (migrate, db seed, studio) працює через пряме з'єднання Neon.
-    // Застосунок використовує pooled DATABASE_URL у src/lib/db.ts.
-    url: env("DIRECT_URL"),
+    // Порожній рядок допустимий лише для `prisma generate`: команди, яким
+    // потрібна БД (migrate, db seed, studio), самі попросять коректний URL.
+    url: cliDatabaseUrl ?? "",
   },
 });

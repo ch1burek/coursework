@@ -6,6 +6,7 @@ import {
   claimAvailableDriver,
   releaseDriverAndAssignNext,
 } from "@/lib/assign-driver";
+import { actionErrorMessage, logActionError } from "@/lib/action-error";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { calcDistance, type DistanceCity } from "@/lib/distance";
@@ -14,6 +15,7 @@ import {
   isCancellableOrderStatus,
 } from "@/lib/orders";
 import { calcPrice } from "@/lib/pricing";
+import { rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { distanceSchema, orderSchema, profileSchema } from "@/lib/validations";
 
 export type ActionResult =
@@ -63,6 +65,20 @@ export async function getDistance(
 
   if (!user || user.role !== "passenger") {
     return { error: "Доступ заборонено" };
+  }
+
+  // Кожен розрахунок — це три зовнішні запити (Nominatim × 2 + OSRM),
+  // тому обмежуємо частоту, щоб не вичерпати ліміти публічних сервісів.
+  const limit = rateLimit(
+    `distance:${user.id}`,
+    RATE_LIMITS.distancePerUser.limit,
+    RATE_LIMITS.distancePerUser.windowMs
+  );
+
+  if (!limit.ok) {
+    return {
+      error: `Забагато запитів. Спробуйте через ${limit.retryAfterSeconds} с`,
+    };
   }
 
   const parsed = distanceSchema.safeParse({ from, to, cityId });
@@ -194,38 +210,52 @@ export async function createOrder(input: unknown): Promise<CreateOrderResult> {
 
   const price = calcPrice(tariff.basePrice, tariff.pricePerKm, distance.km);
 
-  const result = await db.$transaction(async (tx) => {
-    const activeOrder = await tx.order.findFirst({
-      where: {
-        passengerId: user.id,
-        status: { in: [...ACTIVE_ORDER_STATUSES] },
-      },
-      select: { id: true },
+  let result: { driverId: string | null } | { error: string };
+
+  try {
+    result = await db.$transaction(async (tx) => {
+      const activeOrder = await tx.order.findFirst({
+        where: {
+          passengerId: user.id,
+          status: { in: [...ACTIVE_ORDER_STATUSES] },
+        },
+        select: { id: true },
+      });
+
+      if (activeOrder) {
+        return { error: "У вас вже є активне замовлення" };
+      }
+
+      const driverId = await claimAvailableDriver(tx, city.id, tariff.id);
+
+      await tx.order.create({
+        data: {
+          passengerId: user.id,
+          driverId,
+          cityId: city.id,
+          tariffId: tariff.id,
+          fromAddr: parsed.data.fromAddr,
+          toAddr: parsed.data.toAddr,
+          distanceKm: distance.km,
+          price,
+          paymentMethod: parsed.data.paymentMethod,
+          status: driverId ? "assigned" : "new",
+        },
+      });
+
+      return { driverId };
     });
+  } catch (error) {
+    logActionError("create-order", error);
 
-    if (activeOrder) {
-      return { error: "У вас вже є активне замовлення" };
-    }
-
-    const driverId = await claimAvailableDriver(tx, city.id, tariff.id);
-
-    await tx.order.create({
-      data: {
-        passengerId: user.id,
-        driverId,
-        cityId: city.id,
-        tariffId: tariff.id,
-        fromAddr: parsed.data.fromAddr,
-        toAddr: parsed.data.toAddr,
-        distanceKm: distance.km,
-        price,
-        paymentMethod: parsed.data.paymentMethod,
-        status: driverId ? "assigned" : "new",
-      },
-    });
-
-    return { driverId };
-  });
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося створити замовлення. Спробуйте ще раз"
+      ),
+    };
+  }
 
   if ("error" in result) {
     return {
@@ -281,16 +311,28 @@ export async function cancelOrder(orderId: unknown): Promise<ActionResult> {
     };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: order.id },
-      data: { status: "cancelled" },
-    });
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { status: "cancelled" },
+      });
 
-    if (order.driverId) {
-      await releaseDriverAndAssignNext(tx, order.driverId);
-    }
-  });
+      if (order.driverId) {
+        await releaseDriverAndAssignNext(tx, order.driverId);
+      }
+    });
+  } catch (error) {
+    logActionError("cancel-order", error);
+
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося скасувати замовлення. Спробуйте ще раз"
+      ),
+    };
+  }
 
   revalidateOrderPages();
 
@@ -322,14 +364,26 @@ export async function updateProfile(input: unknown): Promise<ActionResult> {
     return { ok: false, message: "Обране місто недоступне" };
   }
 
-  await db.user.update({
-    where: { id: user.id },
-    data: {
-      cityId: city.id,
-      name: parsed.data.name,
-      phone: parsed.data.phone,
-    },
-  });
+  try {
+    await db.user.update({
+      where: { id: user.id },
+      data: {
+        cityId: city.id,
+        name: parsed.data.name,
+        phone: parsed.data.phone,
+      },
+    });
+  } catch (error) {
+    logActionError("update-profile", error);
+
+    return {
+      ok: false,
+      message: actionErrorMessage(
+        error,
+        "Не вдалося оновити профіль. Спробуйте ще раз"
+      ),
+    };
+  }
 
   revalidatePath("/passenger");
   revalidatePath("/passenger/profile");

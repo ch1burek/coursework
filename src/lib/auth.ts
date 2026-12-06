@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import type { Role } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
+import { clientIpFrom, rateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/validations";
 
 export type { Role };
@@ -20,14 +21,34 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Електронна пошта", type: "email" },
         password: { label: "Пароль", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) {
           return null;
         }
 
+        const email = parsed.data.email.toLowerCase();
+        const ip = clientIpFrom(request?.headers) ?? "unknown";
+
+        // next-auth повертає однакову помилку для будь-якої відмови,
+        // тому перевищений ліміт не розкриває, чи існує акаунт.
+        if (
+          !rateLimit(
+            `login:ip:${ip}`,
+            RATE_LIMITS.loginPerIp.limit,
+            RATE_LIMITS.loginPerIp.windowMs
+          ).ok ||
+          !rateLimit(
+            `login:email:${email}`,
+            RATE_LIMITS.loginPerEmail.limit,
+            RATE_LIMITS.loginPerEmail.windowMs
+          ).ok
+        ) {
+          return null;
+        }
+
         const user = await db.user.findUnique({
-          where: { email: parsed.data.email.toLowerCase() },
+          where: { email },
         });
 
         if (!user) {

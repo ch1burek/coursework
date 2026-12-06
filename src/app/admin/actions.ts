@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { releaseDriverAndAssignNext } from "@/lib/assign-driver";
+import { actionErrorMessage, logActionError } from "@/lib/action-error";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
@@ -48,6 +49,25 @@ async function requireAdmin() {
   return user;
 }
 
+/**
+ * Виконує зміну в БД і повертає готову відповідь, якщо сталася помилка.
+ * `null` означає, що зміна застосована успішно.
+ */
+async function runMutation(
+  scope: string,
+  run: () => Promise<unknown>,
+  fallback: string
+): Promise<AdminActionResult | null> {
+  try {
+    await run();
+    return null;
+  } catch (error) {
+    logActionError(scope, error);
+
+    return { ok: false, message: actionErrorMessage(error, fallback) };
+  }
+}
+
 export async function createCity(input: unknown): Promise<AdminActionResult> {
   const admin = await requireAdmin();
 
@@ -83,7 +103,15 @@ export async function createCity(input: unknown): Promise<AdminActionResult> {
     return { ok: false, message: "Місто з такою назвою вже існує" };
   }
 
-  await db.city.create({ data: parsed.data });
+  const createFailure = await runMutation(
+    "create-city",
+    () => db.city.create({ data: parsed.data }),
+    "Не вдалося додати місто"
+  );
+
+  if (createFailure) {
+    return createFailure;
+  }
 
   revalidateAdminPages();
 
@@ -161,19 +189,28 @@ export async function updateCity(input: unknown): Promise<AdminActionResult> {
     status: parsed.data.status,
   };
 
-  await db.$transaction(async (tx) => {
-    await tx.city.update({
-      where: { id: city.id },
-      data: cityData,
-    });
+  const updateFailure = await runMutation(
+    "update-city",
+    () =>
+      db.$transaction(async (tx) => {
+        await tx.city.update({
+          where: { id: city.id },
+          data: cityData,
+        });
 
-    if (cityData.status === "soon") {
-      await tx.driver.updateMany({
-        where: { cityId: city.id },
-        data: { isOnline: false },
-      });
-    }
-  });
+        if (cityData.status === "soon") {
+          await tx.driver.updateMany({
+            where: { cityId: city.id },
+            data: { isOnline: false },
+          });
+        }
+      }),
+    "Не вдалося оновити місто"
+  );
+
+  if (updateFailure) {
+    return updateFailure;
+  }
 
   revalidateAdminPages();
 
@@ -223,7 +260,15 @@ export async function deleteCity(cityId: unknown): Promise<AdminActionResult> {
     };
   }
 
-  await db.city.delete({ where: { id: city.id } });
+  const deleteFailure = await runMutation(
+    "delete-city",
+    () => db.city.delete({ where: { id: city.id } }),
+    "Не вдалося видалити місто"
+  );
+
+  if (deleteFailure) {
+    return deleteFailure;
+  }
 
   revalidateAdminPages();
 
@@ -282,28 +327,37 @@ export async function createDriver(input: unknown): Promise<AdminActionResult> {
 
   const passwordHash = await hash(parsed.data.password, 10);
 
-  await db.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        name: parsed.data.name,
-        phone: parsed.data.phone,
-        email,
-        passwordHash,
-        role: "driver",
-        cityId: city.id,
-      },
-    });
+  const createFailure = await runMutation(
+    "create-driver",
+    () =>
+      db.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            name: parsed.data.name,
+            phone: parsed.data.phone,
+            email,
+            passwordHash,
+            role: "driver",
+            cityId: city.id,
+          },
+        });
 
-    await tx.driver.create({
-      data: {
-        userId: user.id,
-        cityId: city.id,
-        car: parsed.data.car,
-        plate: parsed.data.plate,
-        tariffId: parsed.data.tariffId,
-      },
-    });
-  });
+        await tx.driver.create({
+          data: {
+            userId: user.id,
+            cityId: city.id,
+            car: parsed.data.car,
+            plate: parsed.data.plate,
+            tariffId: parsed.data.tariffId,
+          },
+        });
+      }),
+    "Не вдалося додати водія"
+  );
+
+  if (createFailure) {
+    return createFailure;
+  }
 
   revalidateAdminPages();
 
@@ -398,28 +452,37 @@ export async function updateDriver(input: unknown): Promise<AdminActionResult> {
     ? await hash(parsed.data.password, 10)
     : undefined;
 
-  await db.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: driver.userId },
-      data: {
-        name: parsed.data.name,
-        phone: parsed.data.phone,
-        email,
-        cityId: city.id,
-        ...(passwordHash ? { passwordHash } : {}),
-      },
-    });
+  const updateFailure = await runMutation(
+    "update-driver",
+    () =>
+      db.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: driver.userId },
+          data: {
+            name: parsed.data.name,
+            phone: parsed.data.phone,
+            email,
+            cityId: city.id,
+            ...(passwordHash ? { passwordHash } : {}),
+          },
+        });
 
-    await tx.driver.update({
-      where: { id: driver.id },
-      data: {
-        cityId: city.id,
-        car: parsed.data.car,
-        plate: parsed.data.plate,
-        tariffId: parsed.data.tariffId,
-      },
-    });
-  });
+        await tx.driver.update({
+          where: { id: driver.id },
+          data: {
+            cityId: city.id,
+            car: parsed.data.car,
+            plate: parsed.data.plate,
+            tariffId: parsed.data.tariffId,
+          },
+        });
+      }),
+    "Не вдалося оновити дані водія"
+  );
+
+  if (updateFailure) {
+    return updateFailure;
+  }
 
   revalidateAdminPages();
 
@@ -463,7 +526,15 @@ export async function deleteDriver(driverId: unknown): Promise<AdminActionResult
     };
   }
 
-  await db.user.delete({ where: { id: driver.userId } });
+  const deleteFailure = await runMutation(
+    "delete-driver",
+    () => db.user.delete({ where: { id: driver.userId } }),
+    "Не вдалося видалити водія"
+  );
+
+  if (deleteFailure) {
+    return deleteFailure;
+  }
 
   revalidateAdminPages();
 
@@ -504,7 +575,15 @@ export async function createTariff(input: unknown): Promise<AdminActionResult> {
     return { ok: false, message: "Тариф з такою назвою вже існує в цьому місті" };
   }
 
-  await db.tariff.create({ data: { ...parsed.data, cityId: city.id } });
+  const createFailure = await runMutation(
+    "create-tariff",
+    () => db.tariff.create({ data: { ...parsed.data, cityId: city.id } }),
+    "Не вдалося додати тариф"
+  );
+
+  if (createFailure) {
+    return createFailure;
+  }
 
   revalidateAdminPages();
 
@@ -577,15 +656,24 @@ export async function updateTariff(input: unknown): Promise<AdminActionResult> {
     return { ok: false, message: "Тариф з такою назвою вже існує в цьому місті" };
   }
 
-  await db.tariff.update({
-    where: { id: tariff.id },
-    data: {
-      cityId: city.id,
-      name: parsed.data.name,
-      basePrice: parsed.data.basePrice,
-      pricePerKm: parsed.data.pricePerKm,
-    },
-  });
+  const updateFailure = await runMutation(
+    "update-tariff",
+    () =>
+      db.tariff.update({
+        where: { id: tariff.id },
+        data: {
+          cityId: city.id,
+          name: parsed.data.name,
+          basePrice: parsed.data.basePrice,
+          pricePerKm: parsed.data.pricePerKm,
+        },
+      }),
+    "Не вдалося оновити тариф"
+  );
+
+  if (updateFailure) {
+    return updateFailure;
+  }
 
   revalidateAdminPages();
 
@@ -622,7 +710,15 @@ export async function deleteTariff(tariffId: unknown): Promise<AdminActionResult
     };
   }
 
-  await db.tariff.delete({ where: { id: tariff.id } });
+  const deleteFailure = await runMutation(
+    "delete-tariff",
+    () => db.tariff.delete({ where: { id: tariff.id } }),
+    "Не вдалося видалити тариф"
+  );
+
+  if (deleteFailure) {
+    return deleteFailure;
+  }
 
   revalidateAdminPages();
 
@@ -675,19 +771,28 @@ export async function changeOrderStatus(
     };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: order.id },
-      data:
-        parsed.data.status === "completed"
-          ? { status: "completed", completedAt: new Date() }
-          : { status: "cancelled" },
-    });
+  const changeFailure = await runMutation(
+    "change-order-status",
+    () =>
+      db.$transaction(async (tx) => {
+        await tx.order.update({
+          where: { id: order.id },
+          data:
+            parsed.data.status === "completed"
+              ? { status: "completed", completedAt: new Date() }
+              : { status: "cancelled" },
+        });
 
-    if (order.driverId) {
-      await releaseDriverAndAssignNext(tx, order.driverId);
-    }
-  });
+        if (order.driverId) {
+          await releaseDriverAndAssignNext(tx, order.driverId);
+        }
+      }),
+    "Не вдалося змінити статус замовлення"
+  );
+
+  if (changeFailure) {
+    return changeFailure;
+  }
 
   revalidateAdminPages();
 

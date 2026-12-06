@@ -1,8 +1,13 @@
 import type { City } from "@/generated/prisma/client";
+import { getOptionalEnv } from "@/lib/env";
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const OSRM_URL = "https://router.project-osrm.org/route/v1/driving";
-const USER_AGENT = "taxi-coursework/1.0";
+// Nominatim вимагає, щоб User-Agent ідентифікував застосунок і контакт.
+// Задайте NOMINATIM_USER_AGENT у форматі
+// "taxi-coursework/1.0 (+https://your-domain; mailto:you@example.com)".
+const USER_AGENT =
+  getOptionalEnv("NOMINATIM_USER_AGENT") ?? "taxi-coursework/1.0";
 const FETCH_TIMEOUT_MS = 8000;
 const EARTH_RADIUS_KM = 6371;
 
