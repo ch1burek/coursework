@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
   // на кожен запит, тому кешування компонентів вимкнено.
   cacheComponents: false,
   poweredByHeader: false,
+  // Prisma генерує клієнт у `src/generated/prisma` разом із нативним
+  // двигуном запитів (.node). Явно додаємо цей каталог у трасування
+  // serverless-функцій, інакше на Vercel двигун може не потрапити в бандл
+  // і сторінки падатимуть із помилкою ініціалізації Prisma.
+  outputFileTracingIncludes: {
+    "/*": ["./src/generated/prisma/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

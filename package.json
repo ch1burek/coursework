@@ -10,11 +10,12 @@
     "postinstall": "prisma generate",
     "studio": "prisma studio",
     "create-admin": "tsx prisma/create-admin.ts",
+    "db:check": "tsx prisma/check-db.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": "22.x"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

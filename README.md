@@ -233,6 +233,17 @@ src/
 
 Клієнт Prisma генерується автоматично (`postinstall` і `build` у `package.json`), бо каталог `src/generated/prisma` не зберігається в Git.
 
+### Якщо після деплою сторінки падають
+
+Спершу відкрийте `https://<домен>/api/health` — він показує, які змінні задані, чи відповідає база і який двигун Prisma знайдено.
+
+| Помилка в логах | Причина | Що робити |
+| --- | --- | --- |
+| `Prisma Client could not locate the Query Engine for runtime "rhel-openssl-3.0.x"` | нативний двигун Prisma не потрапив у serverless-функцію | у проєкті вже є `binaryTargets` у `prisma/schema.prisma`, `outputFileTracingIncludes` у `next.config.ts` і пошук двигуна в `src/lib/db.ts`; якщо помилка лишилась — перевірте, що в збірці виконався `prisma generate` |
+| `P1001`, `Can't reach database server` | невірний `DATABASE_URL` | pooled-рядок Neon без лапок |
+| `P2021`, `relation ... does not exist` | міграції не застосовані до цієї бази | `npx prisma migrate deploy` з `DIRECT_URL` |
+| `Змінна середовища NEXTAUTH_SECRET: значення не задано` | секрету немає в Production | додайте змінну й зробіть Redeploy |
+
 ## Скрипти
 
 | Команда | Призначення |
@@ -245,6 +256,7 @@ src/
 | `npm run test:watch` | Тести в режимі спостереження |
 | `npm run studio` | Prisma Studio для перегляду даних |
 | `npm run create-admin` | Створити/оновити адміністратора без seed |
+| `npm run db:check` | Перевірити підключення до бази та кількість записів |
 
 ## Тестові акаунти
 
