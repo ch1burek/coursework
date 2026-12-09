@@ -48,7 +48,9 @@ export function CityFilter({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">{label}:</span>
+      <span className="mr-1 text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        {label}
+      </span>
       {options.map((option) => {
         const isActive = option.slug
           ? option.slug === selectedSlug
@@ -60,10 +62,10 @@ export function CityFilter({
             href={buildHref(option.slug)}
             aria-current={isActive ? "true" : undefined}
             className={cn(
-              "inline-flex h-8 items-center rounded-lg border px-2.5 text-sm transition-colors",
+              "inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium transition-colors",
               isActive
-                ? "border-transparent bg-primary text-primary-foreground"
-                : "border-border bg-background hover:bg-muted"
+                ? "border-brand bg-brand text-white shadow-[0_8px_20px_-12px_rgba(31,91,255,0.8)]"
+                : "border-border bg-white text-muted-foreground hover:border-brand/30 hover:text-brand"
             )}
           >
             {option.name}

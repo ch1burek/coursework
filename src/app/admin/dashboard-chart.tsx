@@ -23,7 +23,7 @@ export type OrdersByDay = {
 const chartConfig = {
   orders: {
     label: "Замовлення",
-    color: "var(--chart-3)",
+    color: "var(--brand)",
   },
 } satisfies ChartConfig;
 
@@ -33,25 +33,26 @@ export function DashboardChart({ data }: { data: OrdersByDay[] }) {
       config={chartConfig}
       className="aspect-auto h-64 w-full"
     >
-      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-        <CartesianGrid vertical={false} />
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+        <CartesianGrid vertical={false} strokeDasharray="4 6" />
         <XAxis
           dataKey="label"
           tickLine={false}
           axisLine={false}
-          tickMargin={8}
+          tickMargin={10}
         />
         <YAxis
           allowDecimals={false}
           tickLine={false}
           axisLine={false}
-          width={32}
+          width={28}
         />
         <ChartTooltip content={<ChartTooltipContent />} />
         <Bar
           dataKey="orders"
           fill="var(--color-orders)"
-          radius={[6, 6, 0, 0]}
+          radius={[8, 8, 0, 0]}
+          maxBarSize={44}
         />
       </BarChart>
     </ChartContainer>

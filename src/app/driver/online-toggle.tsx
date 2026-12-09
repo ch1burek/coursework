@@ -6,12 +6,31 @@ import { toast } from "sonner";
 
 import { setOnlineStatus } from "@/app/driver/actions";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 
-export function OnlineToggle({ isOnline }: { isOnline: boolean }) {
-  return <OnlineToggleInner key={String(isOnline)} isOnline={isOnline} />;
+export function OnlineToggle({
+  isOnline,
+  className,
+}: {
+  isOnline: boolean;
+  className?: string;
+}) {
+  return (
+    <OnlineToggleInner
+      key={String(isOnline)}
+      isOnline={isOnline}
+      className={className}
+    />
+  );
 }
 
-function OnlineToggleInner({ isOnline }: { isOnline: boolean }) {
+function OnlineToggleInner({
+  isOnline,
+  className,
+}: {
+  isOnline: boolean;
+  className?: string;
+}) {
   const router = useRouter();
   const [checked, setChecked] = useState(isOnline);
   const [isPending, startTransition] = useTransition();
@@ -34,11 +53,22 @@ function OnlineToggleInner({ isOnline }: { isOnline: boolean }) {
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-sm font-medium">
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3 sm:justify-start",
+        className
+      )}
+    >
+      <span
+        className={cn(
+          "text-sm font-semibold transition-colors",
+          checked ? "text-brand" : "text-muted-foreground"
+        )}
+      >
         {checked ? "Онлайн" : "Офлайн"}
       </span>
       <Switch
+        size="lg"
         checked={checked}
         disabled={isPending}
         onCheckedChange={handleChange}

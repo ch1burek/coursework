@@ -13,11 +13,11 @@ export function PageSkeleton({ cards = 0, rows = 4 }: PageSkeletonProps) {
       aria-label="Завантаження сторінки"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8 w-44" />
-          <Skeleton className="h-4 w-72 max-w-full" />
+        <div className="flex flex-col gap-2.5">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-80 max-w-full" />
         </div>
-        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-10 w-28 rounded-full" />
       </div>
 
       {cards > 0 && (
@@ -25,20 +25,24 @@ export function PageSkeleton({ cards = 0, rows = 4 }: PageSkeletonProps) {
           {Array.from({ length: cards }).map((_, index) => (
             <div
               key={index}
-              className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+              className="rounded-2xl border border-border bg-white p-5"
             >
-              <Skeleton className="mb-3 h-4 w-24" />
-              <Skeleton className="h-8 w-16" />
+              <Skeleton className="mb-4 h-3.5 w-24" />
+              <Skeleton className="h-8 w-20" />
+              <Skeleton className="mt-4 h-3 w-28" />
             </div>
           ))}
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <Skeleton className="mb-4 h-5 w-40" />
-        <div className="flex flex-col gap-2">
+      <div className="rounded-2xl border border-border bg-white p-5">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-8 w-24 rounded-full" />
+        </div>
+        <div className="flex flex-col gap-3">
           {Array.from({ length: rows }).map((_, index) => (
-            <Skeleton key={index} className="h-11 w-full" />
+            <Skeleton key={index} className="h-12 w-full rounded-xl" />
           ))}
         </div>
       </div>

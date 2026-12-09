@@ -1,13 +1,5 @@
-import { CabinetShell, type NavItem } from "@/components/cabinet-shell";
+import { AppShell } from "@/components/app-shell";
 import { requirePageRole } from "@/lib/auth";
-
-const items: NavItem[] = [
-  { href: "/admin", label: "Дашборд" },
-  { href: "/admin/cities", label: "Міста" },
-  { href: "/admin/drivers", label: "Водії" },
-  { href: "/admin/tariffs", label: "Тарифи" },
-  { href: "/admin/orders", label: "Замовлення" },
-];
 
 export default async function AdminLayout({
   children,
@@ -17,8 +9,11 @@ export default async function AdminLayout({
   const user = await requirePageRole("admin");
 
   return (
-    <CabinetShell title="Адмін-панель" userName={user.name ?? ""} items={items}>
+    <AppShell
+      role="admin"
+      user={{ name: user.name ?? null, email: user.email ?? null }}
+    >
       {children}
-    </CabinetShell>
+    </AppShell>
   );
 }

@@ -1,27 +1,28 @@
-import Link from "next/link";
-
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Вхід — Таксі Сервіс" };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}) {
+  const params = await searchParams;
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10">
-      <div className="w-full max-w-md">
-        <Link
-          href="/"
-          className="mb-6 block text-center font-heading text-xl font-semibold"
-        >
-          Таксі Сервіс
-        </Link>
-        <div className="rounded-xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8">
-          <h1 className="font-heading text-2xl font-semibold">Вхід у кабінет</h1>
-          <p className="mt-1 mb-6 text-sm text-muted-foreground">
-            Увійдіть, щоб керувати замовленнями.
-          </p>
-          <LoginForm />
+    <div className="w-full max-w-md">
+      <div className="rounded-3xl border border-border bg-white p-6 shadow-[0_28px_90px_-56px_rgba(15,27,61,0.45)] sm:p-9">
+        <p className="eyebrow">Кабінет</p>
+        <h1 className="display-3 mt-3">Вхід у кабінет</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Увійдіть, щоб керувати замовленнями, стежити за статусом поїздки та
+          переглядати історію.
+        </p>
+
+        <div className="mt-7">
+          <LoginForm callbackUrl={params.callbackUrl} />
         </div>
       </div>
-    </main>
+    </div>
   );
 }

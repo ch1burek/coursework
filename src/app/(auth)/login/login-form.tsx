@@ -12,7 +12,42 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loginSchema, type LoginInput } from "@/lib/validations";
 
-export function LoginForm() {
+function roleRoot(role: string | undefined) {
+  return role === "admin"
+    ? "/admin"
+    : role === "driver"
+      ? "/driver"
+      : "/passenger";
+}
+
+// Повертаємо callbackUrl лише якщо це внутрішній шлях у межах кабінету ролі.
+function safeCallbackUrl(
+  callbackUrl: string | undefined,
+  role: string | undefined
+) {
+  if (
+    !callbackUrl ||
+    !callbackUrl.startsWith("/") ||
+    callbackUrl.startsWith("//")
+  ) {
+    return null;
+  }
+
+  const root = roleRoot(role);
+
+  if (
+    callbackUrl === root ||
+    callbackUrl.startsWith(`${root}/`) ||
+    callbackUrl.startsWith(`${root}?`) ||
+    callbackUrl.startsWith(`${root}#`)
+  ) {
+    return callbackUrl;
+  }
+
+  return null;
+}
+
+export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -34,7 +69,7 @@ export function LoginForm() {
     const session = await getSession();
     const role = session?.user?.role;
     const destination =
-      role === "admin" ? "/admin" : role === "driver" ? "/driver" : "/passenger";
+      safeCallbackUrl(callbackUrl, role) ?? roleRoot(role);
 
     toast.success("Вітаємо!");
     router.push(destination);
@@ -44,7 +79,7 @@ export function LoginForm() {
   return (
     <form
       onSubmit={form.handleSubmit(onSubmit)}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       noValidate
     >
       <div className="flex flex-col gap-2">
@@ -83,9 +118,12 @@ export function LoginForm() {
         {form.formState.isSubmitting ? "Входимо…" : "Увійти"}
       </Button>
 
-      <p className="text-center text-sm text-muted-foreground">
+      <p className="border-t border-border pt-5 text-center text-sm text-muted-foreground">
         Ще немає акаунта?{" "}
-        <Link href="/register" className="text-foreground underline underline-offset-4">
+        <Link
+          href="/register"
+          className="font-semibold text-brand transition-colors hover:text-brand/80"
+        >
           Зареєструватися
         </Link>
       </p>

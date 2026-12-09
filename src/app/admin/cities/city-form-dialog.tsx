@@ -30,9 +30,21 @@ import { citySchema, type CityInput } from "@/lib/validations";
 
 export type CityFormData = CityInput & { id: number };
 
-export function CityFormDialog({ city }: { city?: CityFormData }) {
+export function CityFormDialog({
+  city,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
+}: {
+  city?: CityFormData;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+}) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = controlledOpen ?? internalOpen;
   const isEdit = Boolean(city);
 
   const initialValues: CityInput = {
@@ -60,7 +72,11 @@ export function CityFormDialog({ city }: { city?: CityFormData }) {
       form.reset(initialValues);
     }
 
-    setOpen(nextOpen);
+    controlledOnOpenChange?.(nextOpen);
+
+    if (!isControlled) {
+      setInternalOpen(nextOpen);
+    }
   }
 
   async function onSubmit(values: CityInput) {
@@ -74,16 +90,18 @@ export function CityFormDialog({ city }: { city?: CityFormData }) {
     }
 
     toast.success(result.message);
-    setOpen(false);
+    handleOpenChange(false);
     form.reset(initialValues);
     router.refresh();
   }
 
   return (
     <>
-      <Button size="sm" onClick={() => handleOpenChange(true)}>
-        {isEdit ? "Редагувати" : "Додати місто"}
-      </Button>
+      {!hideTrigger && (
+        <Button size="sm" onClick={() => handleOpenChange(true)}>
+          {isEdit ? "Редагувати" : "Додати місто"}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-lg">
@@ -243,7 +261,7 @@ export function CityFormDialog({ city }: { city?: CityFormData }) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Скасувати
               </Button>

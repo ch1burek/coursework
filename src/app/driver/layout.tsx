@@ -1,10 +1,5 @@
-import { CabinetShell, type NavItem } from "@/components/cabinet-shell";
+import { AppShell } from "@/components/app-shell";
 import { requirePageRole } from "@/lib/auth";
-
-const items: NavItem[] = [
-  { href: "/driver", label: "Поточна поїздка" },
-  { href: "/driver/earnings", label: "Заробіток" },
-];
 
 export default async function DriverLayout({
   children,
@@ -14,8 +9,11 @@ export default async function DriverLayout({
   const user = await requirePageRole("driver");
 
   return (
-    <CabinetShell title="Кабінет водія" userName={user.name ?? ""} items={items}>
+    <AppShell
+      role="driver"
+      user={{ name: user.name ?? null, email: user.email ?? null }}
+    >
       {children}
-    </CabinetShell>
+    </AppShell>
   );
 }

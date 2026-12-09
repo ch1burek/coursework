@@ -1,31 +1,25 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Manrope } from "next/font/google";
 
 import { Toaster } from "@/components/ui/sonner";
 
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const manrope = Manrope({
+  variable: "--font-manrope",
+  subsets: ["latin", "cyrillic"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Таксі Сервіс",
-  description: "Автоматизована система сервісу таксі",
+  title: "Таксі Сервіс — поїздки містом",
+  description:
+    "Автоматизована система сервісу таксі: фіксована ціна до поїздки, автоматичний підбір водія та цілодобова робота.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="uk"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="uk" className={`${manrope.variable} h-full`} data-scroll-behavior="smooth">
       <body className="flex min-h-full flex-col">
         {children}
         <Toaster position="top-center" />

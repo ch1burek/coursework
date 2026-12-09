@@ -2,15 +2,9 @@ import { UserRound } from "lucide-react";
 
 import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { RefreshButton } from "@/components/refresh-button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -22,9 +16,60 @@ import {
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { DRIVER_STATE_LABELS } from "@/lib/orders";
+import { cn } from "@/lib/utils";
 
-import { DeleteDriverButton } from "./delete-driver-button";
 import { DriverFormDialog } from "./driver-form-dialog";
+import { DriverRowActions } from "./driver-row-actions";
+
+function initials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "В"
+  );
+}
+
+function DriverStateBadges({
+  isOnline,
+  status,
+}: {
+  isOnline: boolean;
+  status: "free" | "busy";
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge
+        variant="outline"
+        className={cn(
+          "gap-1.5 border-transparent px-2.5 py-1",
+          isOnline
+            ? "bg-success-soft text-success"
+            : "bg-surface text-muted-foreground"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full bg-current"
+        />
+        {isOnline ? "Онлайн" : "Офлайн"}
+      </Badge>
+      <Badge
+        variant="outline"
+        className={cn(
+          "border-transparent px-2.5 py-1",
+          status === "busy"
+            ? "bg-warning-soft text-warning"
+            : "bg-muted text-muted-foreground"
+        )}
+      >
+        {DRIVER_STATE_LABELS[status] ?? status}
+      </Badge>
+    </div>
+  );
+}
 
 export default async function AdminDriversPage({
   searchParams,
@@ -65,22 +110,20 @@ export default async function AdminDriversPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold">Водії</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Облікові записи водіїв, автомобілі та тарифи.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <RefreshButton />
-          <DriverFormDialog
-            cities={cities}
-            tariffs={tariffs}
-            defaultCityId={selectedCity?.id}
-          />
-        </div>
-      </div>
+      <PageHeader
+        title="Водії"
+        description="Облікові записи водіїв, автомобілі та тарифи."
+        actions={
+          <>
+            <RefreshButton />
+            <DriverFormDialog
+              cities={cities}
+              tariffs={tariffs}
+              defaultCityId={selectedCity?.id}
+            />
+          </>
+        }
+      />
 
       <CityFilter
         cities={cities}
@@ -88,15 +131,23 @@ export default async function AdminDriversPage({
         basePath="/admin/drivers"
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Усього водіїв: {drivers.length}</CardTitle>
-          <CardDescription>
-            Видалення водія з активним замовленням заблоковане.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          {drivers.length === 0 ? (
+      <section className="overflow-hidden rounded-2xl border border-border bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold tracking-[-0.01em]">
+              Усі водії
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Видалення водія з активним замовленням заблоковане.
+            </p>
+          </div>
+          <span className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-muted-foreground">
+            Водіїв: {drivers.length}
+          </span>
+        </div>
+
+        {drivers.length === 0 ? (
+          <div className="p-5 sm:p-6">
             <EmptyState
               compact
               icon={UserRound}
@@ -110,18 +161,81 @@ export default async function AdminDriversPage({
                   ? "Додайте водія для цього міста, щоб він міг отримувати замовлення."
                   : "Додайте першого водія, щоб він міг отримувати замовлення."
               }
-              className="px-4"
             />
-          ) : (
-            <div className="overflow-x-auto">
+          </div>
+        ) : (
+          <>
+            <ul className="divide-y divide-border lg:hidden">
+              {drivers.map((driver) => (
+                <li key={driver.id} className="p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[0.7rem] font-bold text-brand"
+                    >
+                      {initials(driver.user.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">
+                        {driver.user.name}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {driver.user.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-2">
+                    <DriverStateBadges
+                      isOnline={driver.isOnline}
+                      status={driver.status}
+                    />
+                  </div>
+
+                  <p className="mt-3 text-sm">
+                    {driver.car} · {driver.plate}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {driver.city.name} · тариф {driver.tariff.name} ·{" "}
+                    {driver.user.phone}
+                  </p>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-xs text-muted-foreground">
+                      Завершених поїздок: {driver._count.orders}
+                    </span>
+                    <DriverRowActions
+                      cities={cities}
+                      tariffs={tariffs}
+                      driver={{
+                        id: driver.id,
+                        cityId: driver.city.id,
+                        name: driver.user.name,
+                        phone: driver.user.phone,
+                        email: driver.user.email,
+                        car: driver.car,
+                        plate: driver.plate,
+                        tariffId: driver.tariffId,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden lg:block">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4">Водій</TableHead>
-                    <TableHead>Телефон</TableHead>
+                    <TableHead className="hidden xl:table-cell">
+                      Телефон
+                    </TableHead>
                     <TableHead>Автомобіль</TableHead>
                     <TableHead>Місто</TableHead>
-                    <TableHead>Тариф</TableHead>
+                    <TableHead className="hidden xl:table-cell">
+                      Тариф
+                    </TableHead>
                     <TableHead>Стан</TableHead>
                     <TableHead className="text-right">Поїздок</TableHead>
                     <TableHead className="pr-4 text-right">Дії</TableHead>
@@ -136,7 +250,7 @@ export default async function AdminDriversPage({
                           {driver.user.email}
                         </p>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">
+                      <TableCell className="hidden whitespace-nowrap xl:table-cell">
                         {driver.user.phone}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -148,30 +262,21 @@ export default async function AdminDriversPage({
                       <TableCell className="whitespace-nowrap">
                         {driver.city.name}
                       </TableCell>
-                      <TableCell>{driver.tariff.name}</TableCell>
+                      <TableCell className="hidden xl:table-cell">
+                        {driver.tariff.name}
+                      </TableCell>
                       <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge
-                            variant="outline"
-                            className={
-                              driver.isOnline
-                                ? "border-transparent bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-                                : "border-transparent bg-muted text-muted-foreground"
-                            }
-                          >
-                            {driver.isOnline ? "Онлайн" : "Офлайн"}
-                          </Badge>
-                          <Badge variant="outline">
-                            {DRIVER_STATE_LABELS[driver.status] ?? driver.status}
-                          </Badge>
-                        </div>
+                        <DriverStateBadges
+                          isOnline={driver.isOnline}
+                          status={driver.status}
+                        />
                       </TableCell>
                       <TableCell className="text-right">
                         {driver._count.orders}
                       </TableCell>
                       <TableCell className="pr-4">
-                        <div className="flex justify-end gap-2">
-                          <DriverFormDialog
+                        <div className="flex justify-end">
+                          <DriverRowActions
                             cities={cities}
                             tariffs={tariffs}
                             driver={{
@@ -185,10 +290,6 @@ export default async function AdminDriversPage({
                               tariffId: driver.tariffId,
                             }}
                           />
-                          <DeleteDriverButton
-                            driverId={driver.id}
-                            name={driver.user.name}
-                          />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -196,9 +297,9 @@ export default async function AdminDriversPage({
                 </TableBody>
               </Table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </>
+        )}
+      </section>
     </div>
   );
 }

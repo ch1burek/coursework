@@ -1,15 +1,9 @@
 import { MapPin } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { RefreshButton } from "@/components/refresh-button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -21,10 +15,31 @@ import {
 import { requirePageRole } from "@/lib/auth";
 import { CITY_STATUS_LABELS } from "@/lib/cities";
 import { db } from "@/lib/db";
+import type { CityStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 
 import { CityFormDialog } from "./city-form-dialog";
-import { DeleteCityButton } from "./delete-city-button";
+import { CityRowActions } from "./city-row-actions";
+
+function CityStatusBadge({ status }: { status: CityStatus }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1.5 border-transparent px-2.5 py-1",
+        status === "active"
+          ? "bg-success-soft text-success"
+          : "bg-warning-soft text-warning"
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
+      {CITY_STATUS_LABELS[status]}
+    </Badge>
+  );
+}
 
 export default async function AdminCitiesPage() {
   await requirePageRole("admin");
@@ -40,46 +55,121 @@ export default async function AdminCitiesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold">Міста</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Міста обслуговування, їхні межі та доступність для користувачів.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <RefreshButton />
-          <CityFormDialog />
-        </div>
-      </div>
+      <PageHeader
+        title="Міста"
+        description="Міста обслуговування, їхні межі та доступність для користувачів."
+        actions={
+          <>
+            <RefreshButton />
+            <CityFormDialog />
+          </>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Усього міст: {cities.length}</CardTitle>
-          <CardDescription>
-            Місто, яке має тарифи, водіїв, користувачів або замовлення,
-            видалити неможливо. Переведення в статус «Скоро» вимикає водіїв.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          {cities.length === 0 ? (
+      <section className="overflow-hidden rounded-2xl border border-border bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold tracking-[-0.01em]">
+              Усі міста
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Місто, яке має тарифи, водіїв, користувачів або замовлення,
+              видалити неможливо. Статус «Скоро» вимикає водіїв.
+            </p>
+          </div>
+          <span className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-muted-foreground">
+            Міст: {cities.length}
+          </span>
+        </div>
+
+        {cities.length === 0 ? (
+          <div className="p-5 sm:p-6">
             <EmptyState
               compact
               icon={MapPin}
               title="Міст ще немає"
               description="Додайте перше місто, щоб пасажири могли реєструватися."
-              className="px-4"
             />
-          ) : (
-            <div className="overflow-x-auto">
+          </div>
+        ) : (
+          <>
+            <ul className="divide-y divide-border lg:hidden">
+              {cities.map((city) => (
+                <li key={city.id} className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{city.name}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {city.slug} · {city.lat.toFixed(4)},{" "}
+                        {city.lon.toFixed(4)}
+                      </p>
+                    </div>
+                    <CityStatusBadge status={city.status} />
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <dt className="text-muted-foreground">Радіус</dt>
+                      <dd className="mt-0.5 font-medium">{city.radiusKm} км</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">
+                        Макс. поїздка
+                      </dt>
+                      <dd className="mt-0.5 font-medium">
+                        {city.maxTripKm} км
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">
+                        Тарифи / водії
+                      </dt>
+                      <dd className="mt-0.5 font-medium">
+                        {city._count.tariffs} / {city._count.drivers}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">
+                        Користувачі / замовлення
+                      </dt>
+                      <dd className="mt-0.5 font-medium">
+                        {city._count.users} / {city._count.orders}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-3 flex justify-end">
+                    <CityRowActions
+                      city={{
+                        id: city.id,
+                        slug: city.slug,
+                        name: city.name,
+                        lat: city.lat,
+                        lon: city.lon,
+                        radiusKm: city.radiusKm,
+                        maxTripKm: city.maxTripKm,
+                        status: city.status,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden lg:block">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-4">Місто</TableHead>
-                    <TableHead>Ідентифікатор</TableHead>
-                    <TableHead>Координати</TableHead>
-                    <TableHead className="text-right">Радіус, км</TableHead>
-                    <TableHead className="text-right">Макс. поїздка, км</TableHead>
+                    <TableHead className="hidden xl:table-cell">
+                      Координати
+                    </TableHead>
+                    <TableHead className="hidden text-right xl:table-cell">
+                      Радіус, км
+                    </TableHead>
+                    <TableHead className="hidden text-right xl:table-cell">
+                      Макс. поїздка, км
+                    </TableHead>
                     <TableHead>Статус</TableHead>
                     <TableHead className="text-right">Тарифи</TableHead>
                     <TableHead className="text-right">Водії</TableHead>
@@ -91,33 +181,23 @@ export default async function AdminCitiesPage() {
                 <TableBody>
                   {cities.map((city) => (
                     <TableRow key={city.id}>
-                      <TableCell className="pl-4 font-medium whitespace-nowrap">
-                        {city.name}
+                      <TableCell className="pl-4 whitespace-nowrap">
+                        <p className="font-medium">{city.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {city.slug}
+                        </p>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {city.slug}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                      <TableCell className="hidden whitespace-nowrap text-muted-foreground xl:table-cell">
                         {city.lat.toFixed(4)}, {city.lon.toFixed(4)}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="hidden text-right xl:table-cell">
                         {city.radiusKm}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="hidden text-right xl:table-cell">
                         {city.maxTripKm}
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "border-transparent",
-                            city.status === "active"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-                              : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-                          )}
-                        >
-                          {CITY_STATUS_LABELS[city.status]}
-                        </Badge>
+                        <CityStatusBadge status={city.status} />
                       </TableCell>
                       <TableCell className="text-right">
                         {city._count.tariffs}
@@ -132,8 +212,8 @@ export default async function AdminCitiesPage() {
                         {city._count.orders}
                       </TableCell>
                       <TableCell className="pr-4">
-                        <div className="flex justify-end gap-2">
-                          <CityFormDialog
+                        <div className="flex justify-end">
+                          <CityRowActions
                             city={{
                               id: city.id,
                               slug: city.slug,
@@ -145,10 +225,6 @@ export default async function AdminCitiesPage() {
                               status: city.status,
                             }}
                           />
-                          <DeleteCityButton
-                            cityId={city.id}
-                            name={city.name}
-                          />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -156,9 +232,9 @@ export default async function AdminCitiesPage() {
                 </TableBody>
               </Table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </>
+        )}
+      </section>
     </div>
   );
 }

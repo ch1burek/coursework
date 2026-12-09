@@ -40,13 +40,21 @@ export function TariffFormDialog({
   cities,
   tariff,
   defaultCityId,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
 }: {
   cities: CityOption[];
   tariff?: TariffFormData;
   defaultCityId?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = controlledOpen ?? internalOpen;
   const isEdit = Boolean(tariff);
 
   const initialValues: TariffInput = {
@@ -71,7 +79,11 @@ export function TariffFormDialog({
       form.reset(initialValues);
     }
 
-    setOpen(nextOpen);
+    controlledOnOpenChange?.(nextOpen);
+
+    if (!isControlled) {
+      setInternalOpen(nextOpen);
+    }
   }
 
   async function onSubmit(values: TariffInput) {
@@ -85,16 +97,18 @@ export function TariffFormDialog({
     }
 
     toast.success(result.message);
-    setOpen(false);
+    handleOpenChange(false);
     form.reset(initialValues);
     router.refresh();
   }
 
   return (
     <>
-      <Button size="sm" onClick={() => handleOpenChange(true)}>
-        {isEdit ? "Редагувати" : "Додати тариф"}
-      </Button>
+      {!hideTrigger && (
+        <Button size="sm" onClick={() => handleOpenChange(true)}>
+          {isEdit ? "Редагувати" : "Додати тариф"}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent>
@@ -204,7 +218,7 @@ export function TariffFormDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Скасувати
               </Button>

@@ -1,11 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { toast } from "sonner";
+import { CheckCircle2, XCircle } from "lucide-react";
+import { useState } from "react";
 
 import { changeOrderStatus } from "@/app/admin/actions";
-import { Button } from "@/components/ui/button";
+import {
+  ConfirmActionDialog,
+  RowActionsMenu,
+  type RowAction,
+} from "@/components/admin/row-actions";
 import { isCancellableOrderStatus } from "@/lib/orders";
 
 export function AdminOrderActions({
@@ -15,8 +18,8 @@ export function AdminOrderActions({
   orderId: string;
   status: string;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const canCancel = isCancellableOrderStatus(status);
   const canComplete = status === "in_progress";
@@ -25,49 +28,53 @@ export function AdminOrderActions({
     return <span className="text-muted-foreground">—</span>;
   }
 
-  function handleClick(nextStatus: "cancelled" | "completed") {
-    const question =
-      nextStatus === "cancelled"
-        ? "Скасувати це замовлення?"
-        : "Позначити поїздку як завершену?";
+  const actions: RowAction[] = [];
 
-    if (!window.confirm(question)) {
-      return;
-    }
+  if (canComplete) {
+    actions.push({
+      label: "Завершити поїздку",
+      icon: CheckCircle2,
+      onSelect: () => setCompleteOpen(true),
+    });
+  }
 
-    startTransition(async () => {
-      const result = await changeOrderStatus({ orderId, status: nextStatus });
-
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-      } else {
-        toast.error(result.message);
-      }
+  if (canCancel) {
+    actions.push({
+      label: "Скасувати замовлення",
+      icon: XCircle,
+      variant: "destructive",
+      onSelect: () => setCancelOpen(true),
     });
   }
 
   return (
-    <div className="flex justify-end gap-2">
+    <>
+      <RowActionsMenu actions={actions} label="Дії із замовленням" />
+
       {canComplete && (
-        <Button
-          size="sm"
-          disabled={isPending}
-          onClick={() => handleClick("completed")}
-        >
-          {isPending ? "Оновлюємо…" : "Завершити"}
-        </Button>
+        <ConfirmActionDialog
+          open={completeOpen}
+          onOpenChange={setCompleteOpen}
+          title="Позначити поїздку як завершену?"
+          description="Пасажир і водій побачать, що поїздку завершено. Скасувати цю дію неможливо."
+          confirmLabel="Завершити поїздку"
+          pendingLabel="Завершуємо…"
+          action={() => changeOrderStatus({ orderId, status: "completed" })}
+        />
       )}
+
       {canCancel && (
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={isPending}
-          onClick={() => handleClick("cancelled")}
-        >
-          {isPending ? "Скасовуємо…" : "Скасувати"}
-        </Button>
+        <ConfirmActionDialog
+          open={cancelOpen}
+          onOpenChange={setCancelOpen}
+          title="Скасувати це замовлення?"
+          description="Замовлення отримає статус «Скасовано». Скасувати можна лише до початку поїздки."
+          confirmLabel="Скасувати замовлення"
+          pendingLabel="Скасовуємо…"
+          destructive
+          action={() => changeOrderStatus({ orderId, status: "cancelled" })}
+        />
       )}
-    </div>
+    </>
   );
 }

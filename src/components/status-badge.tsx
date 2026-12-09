@@ -1,19 +1,18 @@
-"use client";
-
 import { Badge } from "@/components/ui/badge";
-import { isOrderStatus, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/orders";
+import {
+  isOrderStatus,
+  ORDER_STATUS_LABELS,
+  type OrderStatus,
+} from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 const statusStyles: Record<OrderStatus, string> = {
-  new: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
-  assigned: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300",
-  arrived: "bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300",
-  in_progress:
-    "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300",
-  completed:
-    "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
-  cancelled:
-    "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
+  new: "bg-warning-soft text-warning",
+  assigned: "bg-brand-soft text-brand",
+  arrived: "bg-info-soft text-info",
+  in_progress: "bg-violet-soft text-violet",
+  completed: "bg-success-soft text-success",
+  cancelled: "bg-danger-soft text-danger",
 };
 
 export function StatusBadge({ status }: { status: string }) {
@@ -22,7 +21,14 @@ export function StatusBadge({ status }: { status: string }) {
   }
 
   return (
-    <Badge variant="outline" className={cn("border-transparent", statusStyles[status])}>
+    <Badge
+      variant="outline"
+      className={cn("gap-1.5 border-transparent px-2.5 py-1", statusStyles[status])}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
       {ORDER_STATUS_LABELS[status]}
     </Badge>
   );

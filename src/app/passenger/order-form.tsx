@@ -1,6 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Banknote,
+  Calculator,
+  CarFront,
+  CreditCard,
+  Route,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -18,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { calcPrice, formatPrice } from "@/lib/pricing";
+import { cn } from "@/lib/utils";
 import { orderSchema, type OrderInput } from "@/lib/validations";
 
 export type TariffOption = {
@@ -28,9 +36,36 @@ export type TariffOption = {
 };
 
 const paymentOptions = [
-  { value: "cash", label: "Готівка" },
-  { value: "card", label: "Картка" },
-];
+  { value: "cash", label: "Готівка", icon: Banknote },
+  { value: "card", label: "Картка", icon: CreditCard },
+] as const;
+
+function RoutePoint({
+  letter,
+  label,
+  value,
+}: {
+  letter: string;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand"
+      >
+        {letter}
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="truncate text-sm font-medium">
+          {value.trim() || "Не вказано"}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function OrderForm({
   cityId,
@@ -57,6 +92,12 @@ export function OrderForm({
   });
 
   const tariffId = useWatch({ control: form.control, name: "tariffId" });
+  const paymentMethod = useWatch({
+    control: form.control,
+    name: "paymentMethod",
+  });
+  const fromAddr = useWatch({ control: form.control, name: "fromAddr" });
+  const toAddr = useWatch({ control: form.control, name: "toAddr" });
   const distanceValue = useWatch({
     control: form.control,
     name: "distanceKm",
@@ -144,173 +185,284 @@ export function OrderForm({
   return (
     <form
       onSubmit={form.handleSubmit(onSubmit)}
-      className="flex flex-col gap-5"
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
       noValidate
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="fromAddr">Звідки</Label>
-          <Input
-            id="fromAddr"
-            placeholder="вул. Соборна, 59"
-            {...form.register("fromAddr", { onChange: resetDistance })}
-          />
-          {form.formState.errors.fromAddr && (
-            <p className="text-sm text-destructive">
-              {form.formState.errors.fromAddr.message}
-            </p>
-          )}
-        </div>
+      <div className="flex flex-col gap-6">
+        <section className="rounded-2xl border border-border bg-white p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold tracking-[-0.01em]">
+              Маршрут
+            </h2>
+            <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
+              {cityName}
+            </span>
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="toAddr">Куди</Label>
-          <Input
-            id="toAddr"
-            placeholder="вул. Келецька, 82"
-            {...form.register("toAddr", { onChange: resetDistance })}
-          />
-          {form.formState.errors.toAddr && (
-            <p className="text-sm text-destructive">
-              {form.formState.errors.toAddr.message}
-            </p>
-          )}
-        </div>
-      </div>
+          <div className="mt-5 flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="fromAddr" className="text-muted-foreground">
+                Звідки
+              </Label>
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand"
+                >
+                  А
+                </span>
+                <Input
+                  id="fromAddr"
+                  className="h-11 pl-11"
+                  placeholder="вул. Соборна, 59"
+                  {...form.register("fromAddr", { onChange: resetDistance })}
+                />
+              </div>
+              {form.formState.errors.fromAddr && (
+                <p className="text-sm text-destructive">
+                  {form.formState.errors.fromAddr.message}
+                </p>
+              )}
+            </div>
 
-      <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">
-          Вкажіть вулицю і номер будинку в місті {cityName}, наприклад: вул.
-          Соборна, 59
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full sm:w-auto"
-          onClick={handleCalculateDistance}
-          disabled={isCalculating || form.formState.isSubmitting}
-        >
-          {isCalculating ? "Рахуємо..." : "Розрахувати відстань"}
-        </Button>
-      </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="toAddr" className="text-muted-foreground">
+                Куди
+              </Label>
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand"
+                >
+                  Б
+                </span>
+                <Input
+                  id="toAddr"
+                  className="h-11 pl-11"
+                  placeholder="вул. Келецька, 82"
+                  {...form.register("toAddr", { onChange: resetDistance })}
+                />
+              </div>
+              {form.formState.errors.toAddr && (
+                <p className="text-sm text-destructive">
+                  {form.formState.errors.toAddr.message}
+                </p>
+              )}
+            </div>
+          </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="distanceKm">Відстань, км</Label>
-          <Input
-            id="distanceKm"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            readOnly
-            disabled
-            tabIndex={-1}
-            aria-readonly="true"
-            className="cursor-default bg-muted/50 disabled:opacity-100"
-            placeholder="Розрахуйте відстань"
-            {...form.register("distanceKm", { valueAsNumber: true })}
-          />
-          {form.formState.errors.distanceKm && (
-            <p className="text-sm text-destructive">
-              {form.formState.errors.distanceKm.message}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="tariffId">Тариф</Label>
-          <Controller
-            control={form.control}
-            name="tariffId"
-            render={({ field }) => (
-              <Select
-                id="tariffId"
-                items={tariffItems}
-                value={field.value || null}
-                onValueChange={(value) => field.onChange(value ?? "")}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Оберіть тариф" />
-                </SelectTrigger>
-                <SelectContent>
-                  {tariffs.map((tariff) => (
-                    <SelectItem key={tariff.id} value={tariff.id}>
-                      {tariff.name} — {formatPrice(tariff.basePrice)} +{" "}
-                      {formatPrice(tariff.pricePerKm)}/км
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-          {form.formState.errors.tariffId && (
-            <p className="text-sm text-destructive">
-              {form.formState.errors.tariffId.message}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="paymentMethod">Спосіб оплати</Label>
-        <Controller
-          control={form.control}
-          name="paymentMethod"
-          render={({ field }) => (
-            <Select
-              id="paymentMethod"
-              items={paymentOptions}
-              value={field.value}
-              onValueChange={(value) =>
-                field.onChange(value === "card" ? "card" : "cash")
-              }
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleCalculateDistance}
+              disabled={isCalculating || form.formState.isSubmitting}
             >
-              <SelectTrigger className="w-full sm:w-56">
-                <SelectValue placeholder="Оберіть спосіб оплати" />
-              </SelectTrigger>
-              <SelectContent>
-                {paymentOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <Calculator />
+              {isCalculating ? "Рахуємо…" : "Розрахувати відстань"}
+            </Button>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Вкажіть вулицю й номер будинку в місті {cityName}, наприклад: вул.
+              Соборна, 59
+            </p>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-border bg-white p-5 sm:p-6">
+          <h2 className="text-base font-semibold tracking-[-0.01em]">
+            Деталі поїздки
+          </h2>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="distanceKm" className="text-muted-foreground">
+                Відстань, км
+              </Label>
+              <Input
+                id="distanceKm"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                readOnly
+                tabIndex={-1}
+                aria-readonly="true"
+                className="h-11 cursor-default bg-surface"
+                placeholder="Розрахуйте відстань"
+                {...form.register("distanceKm", { valueAsNumber: true })}
+              />
+              {form.formState.errors.distanceKm && (
+                <p className="text-sm text-destructive">
+                  {form.formState.errors.distanceKm.message}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="tariffId" className="text-muted-foreground">
+                Тариф
+              </Label>
+              <Controller
+                control={form.control}
+                name="tariffId"
+                render={({ field }) => (
+                  <Select
+                    id="tariffId"
+                    items={tariffItems}
+                    value={field.value || null}
+                    onValueChange={(value) => field.onChange(value ?? "")}
+                  >
+                    <SelectTrigger className="h-11 w-full">
+                      <SelectValue placeholder="Оберіть тариф" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {tariffs.map((tariff) => (
+                        <SelectItem key={tariff.id} value={tariff.id}>
+                          {tariff.name} — {formatPrice(tariff.basePrice)} +{" "}
+                          {formatPrice(tariff.pricePerKm)}/км
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              {form.formState.errors.tariffId && (
+                <p className="text-sm text-destructive">
+                  {form.formState.errors.tariffId.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-2">
+            <span className="text-sm font-medium text-muted-foreground">
+              Спосіб оплати
+            </span>
+            <Controller
+              control={form.control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {paymentOptions.map((option) => {
+                    const isActive = field.value === option.value;
+
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => field.onChange(option.value)}
+                        aria-pressed={isActive}
+                        className={cn(
+                          "flex items-center gap-3 rounded-xl border p-3 text-left text-sm font-medium transition-colors",
+                          isActive
+                            ? "border-brand bg-brand-soft text-brand"
+                            : "border-border bg-white text-muted-foreground hover:border-brand/30 hover:text-foreground"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                            isActive
+                              ? "bg-white text-brand"
+                              : "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          <option.icon className="size-4.5" />
+                        </span>
+                        {option.label}
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "ml-auto size-4 shrink-0 rounded-full border",
+                            isActive
+                              ? "border-[5px] border-brand"
+                              : "border-border"
+                          )}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            />
+            {form.formState.errors.paymentMethod && (
+              <p className="text-sm text-destructive">
+                {form.formState.errors.paymentMethod.message}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <aside className="lg:sticky lg:top-24">
+        <div className="rounded-2xl border border-border bg-white p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Route className="size-4 text-brand" strokeWidth={1.8} />
+            <h2 className="text-base font-semibold tracking-[-0.01em]">
+              Ваша поїздка
+            </h2>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-2">
+            <RoutePoint letter="А" label="Звідки" value={fromAddr} />
+            <div
+              aria-hidden="true"
+              className="ml-2.5 h-4 border-l border-dashed border-border"
+            />
+            <RoutePoint letter="Б" label="Куди" value={toAddr} />
+          </div>
+
+          <dl className="mt-5 flex flex-col gap-2.5 border-t border-border pt-4 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-muted-foreground">Відстань</dt>
+              <dd className="font-medium">
+                {hasDistance ? `${distanceKm} км` : "—"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-muted-foreground">Тариф</dt>
+              <dd className="font-medium">{selectedTariff?.name ?? "—"}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="text-muted-foreground">Оплата</dt>
+              <dd className="font-medium">
+                {paymentMethod === "card" ? "Картка" : "Готівка"}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="mt-5 flex items-end justify-between gap-4 rounded-xl bg-surface p-4">
+            <span className="text-sm text-muted-foreground">
+              Орієнтовна вартість
+            </span>
+            <span className="text-2xl font-bold tracking-[-0.02em] tabular-nums">
+              {hasDistance ? formatPrice(price) : "—"}
+            </span>
+          </div>
+
+          {selectedTariff && hasDistance && (
+            <p className="mt-2 text-right text-xs text-muted-foreground">
+              {formatPrice(selectedTariff.basePrice)} + {distanceKm} км ×{" "}
+              {formatPrice(selectedTariff.pricePerKm)}/км
+            </p>
           )}
-        />
-        {form.formState.errors.paymentMethod && (
-          <p className="text-sm text-destructive">
-            {form.formState.errors.paymentMethod.message}
-          </p>
-        )}
-      </div>
 
-      <div className="rounded-xl bg-muted/50 p-4 ring-1 ring-foreground/5">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-sm text-muted-foreground">
-            Орієнтовна вартість
-          </span>
-          <span className="font-heading text-2xl font-semibold">
-            {hasDistance ? formatPrice(price) : "—"}
-          </span>
+          <Button
+            type="submit"
+            size="lg"
+            className="mt-5 w-full"
+            disabled={
+              !hasDistance || isCalculating || form.formState.isSubmitting
+            }
+          >
+            <CarFront />
+            {form.formState.isSubmitting ? "Створюємо…" : "Замовити таксі"}
+          </Button>
+          <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
+            Вартість фіксується до підтвердження, оплата — водієві після
+            поїздки.
+          </p>
         </div>
-        {selectedTariff && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            {formatPrice(selectedTariff.basePrice)} + {distanceKm || 0} км ×{" "}
-            {formatPrice(selectedTariff.pricePerKm)}/км
-          </p>
-        )}
-      </div>
-
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full sm:w-auto"
-        disabled={
-          !hasDistance || isCalculating || form.formState.isSubmitting
-        }
-      >
-        {form.formState.isSubmitting ? "Створюємо…" : "Замовити таксі"}
-      </Button>
+      </aside>
     </form>
   );
 }

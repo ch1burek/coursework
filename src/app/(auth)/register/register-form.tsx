@@ -76,7 +76,7 @@ export function RegisterForm({
   return (
     <form
       onSubmit={form.handleSubmit(onSubmit)}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       noValidate
     >
       <div className="flex flex-col gap-2">
@@ -111,30 +111,32 @@ export function RegisterForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="name">Ім&apos;я</Label>
-        <Input id="name" autoComplete="name" {...form.register("name")} />
-        {form.formState.errors.name && (
-          <p className="text-sm text-destructive">
-            {form.formState.errors.name.message}
-          </p>
-        )}
-      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="name">Ім&apos;я</Label>
+          <Input id="name" autoComplete="name" {...form.register("name")} />
+          {form.formState.errors.name && (
+            <p className="text-sm text-destructive">
+              {form.formState.errors.name.message}
+            </p>
+          )}
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="phone">Телефон</Label>
-        <Input
-          id="phone"
-          type="tel"
-          autoComplete="tel"
-          placeholder="+380 67 000 00 00"
-          {...form.register("phone")}
-        />
-        {form.formState.errors.phone && (
-          <p className="text-sm text-destructive">
-            {form.formState.errors.phone.message}
-          </p>
-        )}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="phone">Телефон</Label>
+          <Input
+            id="phone"
+            type="tel"
+            autoComplete="tel"
+            placeholder="+380 67 000 00 00"
+            {...form.register("phone")}
+          />
+          {form.formState.errors.phone && (
+            <p className="text-sm text-destructive">
+              {form.formState.errors.phone.message}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -153,7 +155,7 @@ export function RegisterForm({
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-5 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor="password">Пароль</Label>
           <Input
@@ -189,9 +191,12 @@ export function RegisterForm({
         {form.formState.isSubmitting ? "Створюємо…" : "Зареєструватися"}
       </Button>
 
-      <p className="text-center text-sm text-muted-foreground">
+      <p className="border-t border-border pt-5 text-center text-sm text-muted-foreground">
         Вже маєте акаунт?{" "}
-        <Link href="/login" className="text-foreground underline underline-offset-4">
+        <Link
+          href="/login"
+          className="font-semibold text-brand transition-colors hover:text-brand/80"
+        >
           Увійти
         </Link>
       </p>

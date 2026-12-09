@@ -3,16 +3,9 @@ import Link from "next/link";
 
 import { CityFilter } from "@/components/city-filter";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { RefreshButton } from "@/components/refresh-button";
 import { StatusBadge } from "@/components/status-badge";
-import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -98,15 +91,11 @@ export default async function AdminOrdersPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold">Замовлення</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Усі замовлення сервісу та керування їхнім станом.
-          </p>
-        </div>
-        <RefreshButton />
-      </div>
+      <PageHeader
+        title="Замовлення"
+        description="Усі замовлення сервісу та керування їхнім станом."
+        actions={<RefreshButton />}
+      />
 
       <CityFilter
         cities={cities}
@@ -115,7 +104,7 @@ export default async function AdminOrdersPage({
         params={{ status: statusFilter ?? undefined }}
       />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {filters.map((filter) => {
           const isActive = statusFilter === filter.status;
           const search = new URLSearchParams();
@@ -130,67 +119,116 @@ export default async function AdminOrdersPage({
 
           const query = search.toString();
           const href = query ? `/admin/orders?${query}` : "/admin/orders";
+          const count = filter.count;
 
           return (
             <Link
               key={filter.label}
               href={href}
+              aria-current={isActive ? "true" : undefined}
               className={cn(
-                "inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors",
+                "inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors",
                 isActive
-                  ? "border-transparent bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-muted"
+                  ? "border-brand bg-brand text-white"
+                  : "border-border bg-white text-muted-foreground hover:border-brand/30 hover:text-brand"
               )}
             >
               {filter.label}
-              <Badge
-                variant="outline"
+              <span
                 className={cn(
-                  "border-transparent",
+                  "rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums",
                   isActive
-                    ? "bg-primary-foreground/15 text-primary-foreground"
-                    : "bg-muted text-muted-foreground"
+                    ? "bg-white/20 text-white"
+                    : "bg-surface text-muted-foreground"
                 )}
               >
-                {filter.count}
-              </Badge>
+                {count}
+              </span>
             </Link>
           );
         })}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Знайдено замовлень: {orders.length}
-          </CardTitle>
-          <CardDescription>
-            Скасувати можна лише замовлення до початку поїздки. Завершити —
-            лише поїздку в дорозі.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          {orders.length === 0 ? (
+      <section className="overflow-hidden rounded-2xl border border-border bg-white">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold tracking-[-0.01em]">
+              Знайдено замовлень: {orders.length}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Скасувати можна лише замовлення до початку поїздки. Завершити —
+              лише поїздку в дорозі.
+            </p>
+          </div>
+        </div>
+
+        {orders.length === 0 ? (
+          <div className="p-5 sm:p-6">
             <EmptyState
               compact
               icon={SearchX}
               title="Замовлень не знайдено"
               description="Змініть фільтр або дочекайтеся нових замовлень."
-              className="px-4"
             />
-          ) : (
-            <div className="overflow-x-auto">
+          </div>
+        ) : (
+          <>
+            <ul className="divide-y divide-border lg:hidden">
+              {orders.map((order) => (
+                <li key={order.id} className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <StatusBadge status={order.status} />
+                    <span className="font-semibold tabular-nums">
+                      {formatPrice(order.price)}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-sm font-medium">
+                    {order.fromAddr} → {order.toAddr}
+                  </p>
+
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {order.passenger.name} · {order.passenger.phone}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {order.city.name} · {order.tariff.name} ·{" "}
+                    {formatDateTime(order.createdAt)}
+                  </p>
+                  {order.driver && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Водій: {order.driver.user.name} ({order.driver.plate})
+                    </p>
+                  )}
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-xs text-muted-foreground">
+                      {PAYMENT_METHOD_LABELS[order.paymentMethod] ??
+                        order.paymentMethod}
+                    </span>
+                    <AdminOrderActions
+                      orderId={order.id}
+                      status={order.status}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden lg:block">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="pl-4">Дата</TableHead>
-                    <TableHead>Пасажир</TableHead>
-                    <TableHead>Місто</TableHead>
+                    <TableHead className="hidden pl-4 xl:table-cell">
+                      Дата
+                    </TableHead>
+                    <TableHead className="pl-4 xl:pl-2">
+                      Замовлення
+                    </TableHead>
                     <TableHead>Маршрут</TableHead>
-                    <TableHead>Тариф</TableHead>
-                    <TableHead>Водій</TableHead>
-                    <TableHead>Оплата</TableHead>
-                    <TableHead className="text-right">Ціна</TableHead>
+                    <TableHead className="hidden xl:table-cell">
+                      Водій
+                    </TableHead>
+                    <TableHead className="text-right">Сума</TableHead>
                     <TableHead>Статус</TableHead>
                     <TableHead className="pr-4 text-right">Дії</TableHead>
                   </TableRow>
@@ -198,51 +236,56 @@ export default async function AdminOrdersPage({
                 <TableBody>
                   {orders.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell className="pl-4 whitespace-nowrap">
+                      <TableCell className="hidden whitespace-nowrap pl-4 text-xs text-muted-foreground xl:table-cell">
                         {formatDateTime(order.createdAt)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <p className="font-medium">{order.passenger.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {order.passenger.phone}
                         </p>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {order.city.name}
+                      <TableCell className="min-w-56 max-w-72">
+                        <span className="block truncate">
+                          {order.fromAddr} → {order.toAddr}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {order.city.name} · {order.tariff.name}
+                        </span>
                       </TableCell>
-                      <TableCell className="min-w-56">
-                        {order.fromAddr} → {order.toAddr}
-                      </TableCell>
-                      <TableCell>{order.tariff.name}</TableCell>
-                      <TableCell className="min-w-32">
+                      <TableCell className="hidden whitespace-nowrap xl:table-cell">
                         {order.driver
                           ? `${order.driver.user.name} (${order.driver.plate})`
                           : "—"}
                       </TableCell>
-                      <TableCell>
-                        {PAYMENT_METHOD_LABELS[order.paymentMethod] ??
-                          order.paymentMethod}
-                      </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
-                        {formatPrice(order.price)}
+                        <p className="font-medium tabular-nums">
+                          {formatPrice(order.price)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {PAYMENT_METHOD_LABELS[order.paymentMethod] ??
+                            order.paymentMethod}
+                        </p>
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={order.status} />
                       </TableCell>
                       <TableCell className="pr-4">
-                        <AdminOrderActions
-                          orderId={order.id}
-                          status={order.status}
-                        />
+                        <div className="flex justify-end">
+                          <AdminOrderActions
+                            orderId={order.id}
+                            status={order.status}
+                          />
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </>
+        )}
+      </section>
     </div>
   );
 }

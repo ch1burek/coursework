@@ -49,6 +49,9 @@ type DriverFormDialogProps = {
   tariffs: TariffOption[];
   driver?: DriverFormData;
   defaultCityId?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 };
 
 export function DriverFormDialog({
@@ -56,9 +59,14 @@ export function DriverFormDialog({
   tariffs,
   driver,
   defaultCityId,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
 }: DriverFormDialogProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = controlledOpen ?? internalOpen;
   const isEdit = Boolean(driver);
 
   const initialCityId = driver?.cityId ?? defaultCityId ?? cities[0]?.id ?? 0;
@@ -101,7 +109,11 @@ export function DriverFormDialog({
       form.reset(initialValues);
     }
 
-    setOpen(nextOpen);
+    controlledOnOpenChange?.(nextOpen);
+
+    if (!isControlled) {
+      setInternalOpen(nextOpen);
+    }
   }
 
   async function onSubmit(values: DriverUpdateInput) {
@@ -122,16 +134,18 @@ export function DriverFormDialog({
     }
 
     toast.success(result.message);
-    setOpen(false);
+    handleOpenChange(false);
     form.reset(initialValues);
     router.refresh();
   }
 
   return (
     <>
-      <Button size="sm" onClick={() => handleOpenChange(true)}>
-        {isEdit ? "Редагувати" : "Додати водія"}
-      </Button>
+      {!hideTrigger && (
+        <Button size="sm" onClick={() => handleOpenChange(true)}>
+          {isEdit ? "Редагувати" : "Додати водія"}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-lg">
@@ -339,7 +353,7 @@ export function DriverFormDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => handleOpenChange(false)}
               >
                 Скасувати
               </Button>
